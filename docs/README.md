@@ -1,0 +1,51 @@
+# Documentation
+
+This directory contains the official technical documentation for Gitipiti. It is
+maintained alongside the code and committed to GitHub. Personal stage reports
+live outside this directory in `reports/` and are intentionally not published.
+
+## Start here
+
+| Document | Purpose |
+|---|---|
+| [`../spec.md`](../spec.md) | Living product and technical specification. |
+| [`../AGENT.md`](../AGENT.md) | Engineering standards, workflow, and non-negotiables. |
+| [`architecture/overview.md`](architecture/overview.md) | System context, components, boundaries, data flows. |
+| [`architecture/decisions/`](architecture/decisions/) | Architecture Decision Records (ADRs). |
+| [`database/schema-draft.md`](database/schema-draft.md) | Draft data model, entities, indexes, retention. |
+| [`i18n/rtl-guidelines.md`](i18n/rtl-guidelines.md) | Locale, RTL, bidi, typography, and testing rules. |
+| [`ui/mobile-ux.md`](ui/mobile-ux.md) | Mobile-first UX, chat, Settings, and responsive rules. |
+| [`operations/deployment.md`](operations/deployment.md) | Local and shared-server deployment, isolation, monitoring. |
+
+## Planned documentation
+
+The following will be completed as the corresponding components are built. Do
+not create empty placeholder documents without content.
+
+- `api/openapi.md` — generated API reference and error model.
+- `development/setup.md` — local setup and commands.
+- `development/testing.md` — detailed test strategy and fixtures.
+- `operations/monitoring.md` — dashboards, alerts, and runbooks.
+- `security/threat-model.md` — expanded threat model and incident response.
+
+## Documentation conventions
+
+- Write in English. The application UI supports English and Persian; official
+  project documentation is English for international contributors.
+- Use Mermaid for diagrams when it improves understanding.
+- Keep commands current and copy-pasteable.
+- Document decisions and tradeoffs, not only happy paths.
+- Never include secrets, private server credentials, or personal data.
+- Update the relevant document in the same change as the code.
+- Link to ADRs when explaining an architectural choice.
+
+## ADR index
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](architecture/decisions/0001-application-stack.md) | Application stack and worker topology | Proposed |
+| [0002](architecture/decisions/0002-data-and-repository-storage.md) | Data store and repository storage strategy | Proposed |
+| [0003](architecture/decisions/0003-pi-agent-isolation.md) | Pi Agent isolation and tool policy | Proposed |
+| [0004](architecture/decisions/0004-authentication-and-secrets.md) | Authentication and credential management | Proposed |
+| [0005](architecture/decisions/0005-llm-configuration-and-background-processing.md) | LLM configuration and durable background processing | Proposed |
+| [0006](architecture/decisions/0006-shared-server-isolation.md) | Shared test server isolation and deployment | Proposed |

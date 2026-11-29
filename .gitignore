@@ -1,0 +1,74 @@
+# -----------------------------------------------------------------------------
+# Dependencies and package-manager artifacts
+# -----------------------------------------------------------------------------
+node_modules/
+.pnpm-store/
+.yarn/
+.npm/
+
+# -----------------------------------------------------------------------------
+# Build output and caches
+# -----------------------------------------------------------------------------
+.next/
+out/
+dist/
+build/
+.turbo/
+.cache/
+.eslintcache
+*.tsbuildinfo
+coverage/
+.nyc_output/
+
+# -----------------------------------------------------------------------------
+# Environment and secrets
+# -----------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# -----------------------------------------------------------------------------
+# Runtime data (repositories, workspaces, generated artifacts, uploads)
+# -----------------------------------------------------------------------------
+data/
+repos/
+workspaces/
+artifacts/
+uploads/
+logs/
+
+# -----------------------------------------------------------------------------
+# Personal material that is not part of the public project
+# -----------------------------------------------------------------------------
+# The original requirements brief is kept locally for traceability.
+# The structured, publishable requirements live in spec.md.
+what-i-want.md
+
+# Development reports are for the project owner and are deliberately not pushed.
+reports/
+
+# -----------------------------------------------------------------------------
+# Test and tooling output
+# -----------------------------------------------------------------------------
+playwright-report/
+test-results/
+blob-report/
+.lighthouseci/
+*.lcov
+
+# -----------------------------------------------------------------------------
+# Editor / OS files
+# -----------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.recommended.json
+*.swp
+*.swo
