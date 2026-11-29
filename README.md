@@ -91,6 +91,7 @@ under `docs/` is maintained and published with the project.
 - [Architecture decisions](docs/architecture/decisions/)
 - [Database draft](docs/database/schema-draft.md)
 - [Internationalization and RTL guidelines](docs/i18n/rtl-guidelines.md)
+- [Mobile UX guidelines](docs/ui/mobile-ux.md)
 - [Deployment and operations](docs/operations/deployment.md)
 
 ## Development

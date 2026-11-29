@@ -7,6 +7,7 @@
 | Last updated | 2026-11-30 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
+| Repository | <https://github.com/alizeayn/gitipiti> |
 | Document type | Living specification; updated at every stage |
 | Related documents | [`AGENT.md`](AGENT.md), [`docs/architecture/overview.md`](docs/architecture/overview.md), [`docs/architecture/decisions/`](docs/architecture/decisions/), [`docs/database/schema-draft.md`](docs/database/schema-draft.md), [`docs/i18n/rtl-guidelines.md`](docs/i18n/rtl-guidelines.md), [`docs/operations/deployment.md`](docs/operations/deployment.md) |
 
