@@ -25,7 +25,7 @@ Deploy as a **dedicated Compose project** (`COMPOSE_PROJECT_NAME=gitipiti`) unde
   vhost. Do not bind 80/443.
 - No host Docker socket, home directory, or host `~/.pi` mounts.
 - Resource limits: web 0.30 CPU/384 MB, worker 0.40 CPU/512 MB, agent
-  0.60 CPU/640 MB, postgres 0.30 CPU/320 MB; agent concurrency 1, background
+  0.60 CPU/640 MB, postgres 0.30 CPU/320 MB; agent concurrency 2, background
   LLM concurrency 1.
 - Disk budget ≤ 3 GB until free space improves; pull prebuilt images; quotas,
   log rotation, LRU eviction.

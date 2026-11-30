@@ -326,7 +326,7 @@ Rules:
 - Dedicated Compose project, network, volumes, and labels.
 - No binding 80/443; no host Docker socket; no shared Postgres/Redis.
 - Resource limits: web 0.30 CPU/384 MB, worker 0.40 CPU/512 MB, agent
-  0.60 CPU/640 MB, postgres 0.30 CPU/320 MB; agent concurrency 1 on this host.
+  0.60 CPU/640 MB, postgres 0.30 CPU/320 MB; agent concurrency 2 on this host.
 - Disk budget ≤ 3 GB until free space improves; pull prebuilt images; quotas and
   log rotation.
 - Existing applications are not restarted or modified.

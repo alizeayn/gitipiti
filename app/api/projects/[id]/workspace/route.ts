@@ -13,8 +13,11 @@ export async function GET(
   if (unauthorized) return unauthorized;
   const { id } = await context.params;
   const workspace = await getWorkspace(id);
+  const status = workspace?.status === "ready" && (workspace.context_version ?? 0) < 2
+    ? "missing"
+    : workspace?.status ?? "missing";
   return NextResponse.json({
-    status: workspace?.status ?? "missing",
+    status,
     path: workspace?.path ?? null,
     revision: workspace?.revision ?? null,
     sizeBytes: workspace?.size_bytes ? Number(workspace.size_bytes) : null,

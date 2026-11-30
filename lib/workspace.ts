@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { query } from "./db";
 import type { Project } from "./types";
+import { fetchRepoCommits, fetchRepoIssues, fetchRepoPullRequests, fetchRepoReleases } from "./github";
 
 export function workspacesDir(): string {
   return process.env.WORKSPACES_DIR || "/data/workspaces";
@@ -99,6 +100,10 @@ async function totalWorkspaceSize(): Promise<number> {
   return directorySize(root).catch(() => 0);
 }
 
+export function hasWorkspaceContext(workspacePath: string): boolean {
+  return existsSync(path.join(workspacePath, ".gitipiti-context", "issues.json"));
+}
+
 export async function getWorkspace(projectId: string) {
   const result = await query<{
     project_id: string;
@@ -106,6 +111,7 @@ export async function getWorkspace(projectId: string) {
     path: string | null;
     revision: string | null;
     size_bytes: string | null;
+    context_version: number | null;
     error: string | null;
     updated_at: string;
   }>("SELECT * FROM project_workspaces WHERE project_id = $1", [projectId]);
@@ -118,7 +124,7 @@ export async function prepareWorkspace(project: Project): Promise<{ path: string
   const sourceDir = path.join(base, "source");
   const previous = await getWorkspace(project.id);
 
-  if (previous?.status === "ready" && existsSync(previous.path ?? "")) {
+  if (previous?.status === "ready" && (previous.context_version ?? 0) >= 2 && existsSync(previous.path ?? "") && hasWorkspaceContext(previous.path!)) {
     return { path: previous.path!, revision: previous.revision!, size: Number(previous.size_bytes ?? 0) };
   }
 
@@ -154,6 +160,29 @@ export async function prepareWorkspace(project: Project): Promise<{ path: string
     await archiveAndExtract(repoDir, sourceDir);
     rmSync(repoDir, { recursive: true, force: true });
 
+    const contextDir = path.join(sourceDir, ".gitipiti-context");
+    mkdirSync(contextDir, { recursive: true });
+    const contextErrors: string[] = [];
+    const [issues, pulls, releases, commits] = await Promise.all([
+      fetchRepoIssues(project.fullName).catch((error) => { contextErrors.push(`issues: ${String(error)}`); return []; }),
+      fetchRepoPullRequests(project.fullName).catch((error) => { contextErrors.push(`pulls: ${String(error)}`); return []; }),
+      fetchRepoReleases(project.fullName).catch((error) => { contextErrors.push(`releases: ${String(error)}`); return []; }),
+      fetchRepoCommits(project.fullName).catch((error) => { contextErrors.push(`commits: ${String(error)}`); return []; }),
+    ]);
+    await Promise.all([
+      writeFile(path.join(contextDir, "issues.json"), JSON.stringify(issues, null, 2)),
+      writeFile(path.join(contextDir, "pull_requests.json"), JSON.stringify(pulls, null, 2)),
+      writeFile(path.join(contextDir, "releases.json"), JSON.stringify(releases, null, 2)),
+      writeFile(path.join(contextDir, "commits.json"), JSON.stringify(commits, null, 2)),
+      writeFile(path.join(contextDir, "meta.json"), JSON.stringify({
+        fullName: project.fullName,
+        revision,
+        fetchedAt: new Date().toISOString(),
+        counts: { issues: issues.length, pullRequests: pulls.length, releases: releases.length, commits: commits.length },
+        errors: contextErrors,
+      }, null, 2)),
+    ]);
+
     const size = await directorySize(sourceDir);
     if (size > maxWorkspaceBytes()) {
       rmSync(base, { recursive: true, force: true });
@@ -162,7 +191,7 @@ export async function prepareWorkspace(project: Project): Promise<{ path: string
 
     await query(
       `UPDATE project_workspaces
-       SET status = 'ready', path = $2, revision = $3, size_bytes = $4, error = NULL, updated_at = now()
+       SET status = 'ready', path = $2, revision = $3, size_bytes = $4, context_version = 2, error = NULL, updated_at = now()
        WHERE project_id = $1`,
       [project.id, sourceDir, revision, size],
     );
@@ -179,7 +208,24 @@ export async function prepareWorkspace(project: Project): Promise<{ path: string
 }
 
 export async function enqueueWorkspace(projectId: string, pushedAt: string | null): Promise<void> {
-  const key = `workspace:${projectId}:${pushedAt ?? "unknown"}`;
+  const key = `workspace:v2:${projectId}:${pushedAt ?? "unknown"}`;
+  const [existing, current] = await Promise.all([
+    query<{ status: string }>("SELECT status FROM processing_tasks WHERE dedup_key = $1", [key]),
+    getWorkspace(projectId),
+  ]);
+  if (existing.rows[0]?.status === "succeeded") {
+    if ((current?.context_version ?? 0) >= 2) {
+      await query(
+        "UPDATE project_workspaces SET status = 'ready', error = NULL, updated_at = now() WHERE project_id = $1 AND status <> 'ready'",
+        [projectId],
+      );
+      return;
+    }
+    await query(
+      "UPDATE processing_tasks SET status = 'pending', attempts = 0, lease_until = NULL, last_error = NULL WHERE dedup_key = $1",
+      [key],
+    );
+  }
   await query(
     `INSERT INTO processing_tasks (project_id, task_type, dedup_key)
      VALUES ($1, 'workspace', $2)
@@ -196,7 +242,7 @@ export async function enqueueWorkspace(projectId: string, pushedAt: string | nul
     `INSERT INTO project_workspaces (project_id, status, updated_at)
      VALUES ($1, 'queued', now())
      ON CONFLICT (project_id) DO UPDATE
-       SET status = CASE WHEN project_workspaces.status IN ('ready', 'preparing') THEN project_workspaces.status ELSE 'queued' END,
+       SET status = CASE WHEN project_workspaces.status = 'preparing' THEN project_workspaces.status ELSE 'queued' END,
            error = NULL, updated_at = now()`,
     [projectId],
   );

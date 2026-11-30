@@ -96,9 +96,12 @@ CREATE TABLE IF NOT EXISTS project_workspaces (
   path text,
   revision text,
   size_bytes bigint,
+  context_version integer NOT NULL DEFAULT 0,
   error text,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS context_version integer NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS chat_threads (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

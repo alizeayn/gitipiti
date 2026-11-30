@@ -14,6 +14,21 @@ beforeAll(async () => {
   await mkdir(path.join(root, "src"), { recursive: true });
   await writeFile(path.join(root, "README.md"), "# Demo\n\nThis is a demo project.\n");
   await writeFile(path.join(root, "src", "core.ts"), "export function add(a: number, b: number) {\n  return a + b;\n}\n");
+  await mkdir(path.join(root, ".gitipiti-context"), { recursive: true });
+  await writeFile(path.join(root, ".gitipiti-context", "issues.json"), JSON.stringify([{
+    number: 7,
+    title: "Camera finding is missing under load",
+    state: "open",
+    author: "maintainer",
+    labels: ["bug"],
+    body: "The camera finding disappears when the suite runs under load.",
+    comments: 2,
+    htmlUrl: "https://github.com/acme/demo/issues/7",
+    updatedAt: "2026-11-30T00:00:00Z",
+  }]));
+  await writeFile(path.join(root, ".gitipiti-context", "pull_requests.json"), "[]");
+  await writeFile(path.join(root, ".gitipiti-context", "releases.json"), "[]");
+  await writeFile(path.join(root, ".gitipiti-context", "commits.json"), "[]");
   await writeFile(outside, "secret");
 });
 
@@ -46,6 +61,17 @@ describe("workspace tools", () => {
     const text = result.content[0].type === "text" ? result.content[0].text : "";
     expect(text).toContain("README.md");
     expect(text).toContain("src/");
+  });
+
+  it("lists and reads issues from the prepared context", async () => {
+    const list = await tool("list_issues").execute("call", { state: "open" }, undefined, undefined, {} as never);
+    const listText = list.content[0].type === "text" ? list.content[0].text : "";
+    expect(listText).toContain("#7 [open] Camera finding is missing under load");
+
+    const detail = await tool("get_issue").execute("call", { number: 7 }, undefined, undefined, {} as never);
+    const detailText = detail.content[0].type === "text" ? detail.content[0].text : "";
+    expect(detailText).toContain("https://github.com/acme/demo/issues/7");
+    expect(detailText).toContain("camera finding disappears");
   });
 
   it("rejects path traversal outside the workspace", async () => {

@@ -64,7 +64,7 @@ export async function POST(
       { status: 409 },
     );
   }
-  if (workspace?.status !== "ready" || !workspace.path) {
+  if (workspace?.status !== "ready" || !workspace.path || (workspace.context_version ?? 0) < 2) {
     await enqueueWorkspace(project.id, project.pushedAt);
     return NextResponse.json(
       { status: "preparing", workspaceStatus: workspace?.status ?? "missing" },
@@ -108,9 +108,11 @@ export async function POST(
         thinkingLevel: process.env.LLM_AGENT_THINKING_LEVEL || "medium",
         apiKey,
         systemPrompt: buildSystemPrompt(project, locale),
-        message,
+        message: `${locale === "fa"
+          ? "پاسخ را به فارسی بده؛ کد، مسیرها و نام‌های فنی را انگلیسی نگه دار."
+          : "Answer in English; keep code, paths, and technical identifiers in English."}\n\n${message}`,
+        locale,
       }),
-      signal: request.signal,
     });
   } catch {
     return NextResponse.json(
@@ -195,6 +197,22 @@ async function persistAgentStream(
   } catch {
     // The client may disconnect; completed messages are still persisted when done arrives.
   } finally {
+    if (!saved && streamed.trim()) {
+      const note = options.locale === "fa"
+        ? "\n\n_(پاسخ پیش از تکمیل قطع شد.)_"
+        : "\n\n_(Response interrupted before completion.)_";
+      try {
+        await saveMessage({
+          threadId: options.threadId,
+          role: "assistant",
+          content: streamed.trim() + note,
+          language: options.locale,
+          model: options.model,
+        });
+      } catch {
+        // Persistence is best-effort if the database is unavailable.
+      }
+    }
     reader.releaseLock();
   }
 }

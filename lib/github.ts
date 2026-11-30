@@ -199,3 +199,162 @@ export async function fetchTopLevelPaths(fullName: string): Promise<string[]> {
     .map((item) => (item.type === "dir" ? `${item.name}/` : item.name))
     .filter((value): value is string => Boolean(value));
 }
+
+export type IssueContext = {
+  number: number;
+  title: string;
+  state: string;
+  author: string | null;
+  labels: string[];
+  body: string;
+  comments: number;
+  htmlUrl: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type PullRequestContext = {
+  number: number;
+  title: string;
+  state: string;
+  draft: boolean;
+  merged: boolean;
+  author: string | null;
+  labels: string[];
+  body: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  htmlUrl: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export async function fetchRepoIssues(fullName: string): Promise<IssueContext[]> {
+  const url = `${GITHUB_API}/repos/${fullName}/issues?state=all&per_page=30&sort=updated`;
+  const response = await fetch(url, { headers: githubHeaders(), cache: "no-store" });
+  if (!response.ok) throw new Error(`GitHub issues returned HTTP ${response.status}`);
+  const data = (await response.json()) as Array<{
+    number: number;
+    title: string;
+    state: string;
+    user?: { login?: string } | null;
+    labels?: Array<{ name?: string }>;
+    body?: string | null;
+    comments?: number;
+    html_url: string;
+    created_at?: string | null;
+    updated_at?: string | null;
+    pull_request?: unknown;
+  }>;
+  return data
+    .filter((item) => !item.pull_request)
+    .map((item) => ({
+      number: item.number,
+      title: item.title,
+      state: item.state,
+      author: item.user?.login ?? null,
+      labels: (item.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
+      body: (item.body ?? "").slice(0, 6000),
+      comments: item.comments ?? 0,
+      htmlUrl: item.html_url,
+      createdAt: item.created_at ?? null,
+      updatedAt: item.updated_at ?? null,
+    }));
+}
+
+export async function fetchRepoPullRequests(fullName: string): Promise<PullRequestContext[]> {
+  const url = `${GITHUB_API}/repos/${fullName}/pulls?state=all&per_page=20&sort=updated`;
+  const response = await fetch(url, { headers: githubHeaders(), cache: "no-store" });
+  if (!response.ok) throw new Error(`GitHub pull requests returned HTTP ${response.status}`);
+  const data = (await response.json()) as Array<{
+    number: number;
+    title: string;
+    state: string;
+    draft?: boolean;
+    merged_at?: string | null;
+    user?: { login?: string } | null;
+    labels?: Array<{ name?: string }>;
+    body?: string | null;
+    additions?: number;
+    deletions?: number;
+    changed_files?: number;
+    html_url: string;
+    created_at?: string | null;
+    updated_at?: string | null;
+  }>;
+  return data.map((item) => ({
+    number: item.number,
+    title: item.title,
+    state: item.state,
+    draft: item.draft ?? false,
+    merged: Boolean(item.merged_at),
+    author: item.user?.login ?? null,
+    labels: (item.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
+    body: (item.body ?? "").slice(0, 6000),
+    additions: item.additions ?? 0,
+    deletions: item.deletions ?? 0,
+    changedFiles: item.changed_files ?? 0,
+    htmlUrl: item.html_url,
+    createdAt: item.created_at ?? null,
+    updatedAt: item.updated_at ?? null,
+  }));
+}
+
+export async function fetchRepoReleases(fullName: string): Promise<Array<{
+  tag: string;
+  name: string;
+  prerelease: boolean;
+  publishedAt: string | null;
+  body: string;
+  htmlUrl: string;
+}>> {
+  const response = await fetch(`${GITHUB_API}/repos/${fullName}/releases?per_page=10`, {
+    headers: githubHeaders(),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`GitHub releases returned HTTP ${response.status}`);
+  const data = (await response.json()) as Array<{
+    tag_name?: string;
+    name?: string | null;
+    prerelease?: boolean;
+    published_at?: string | null;
+    body?: string | null;
+    html_url?: string;
+  }>;
+  return data.map((item) => ({
+    tag: item.tag_name ?? "",
+    name: item.name ?? item.tag_name ?? "",
+    prerelease: item.prerelease ?? false,
+    publishedAt: item.published_at ?? null,
+    body: (item.body ?? "").slice(0, 3000),
+    htmlUrl: item.html_url ?? "",
+  }));
+}
+
+export async function fetchRepoCommits(fullName: string): Promise<Array<{
+  sha: string;
+  message: string;
+  author: string | null;
+  date: string | null;
+  htmlUrl: string;
+}>> {
+  const response = await fetch(`${GITHUB_API}/repos/${fullName}/commits?per_page=20`, {
+    headers: githubHeaders(),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`GitHub commits returned HTTP ${response.status}`);
+  const data = (await response.json()) as Array<{
+    sha?: string;
+    commit?: { message?: string; author?: { name?: string; date?: string } | null };
+    author?: { login?: string } | null;
+    html_url?: string;
+  }>;
+  return data.map((item) => ({
+    sha: (item.sha ?? "").slice(0, 12),
+    message: (item.commit?.message ?? "").split("\n")[0].slice(0, 300),
+    author: item.author?.login ?? item.commit?.author?.name ?? null,
+    date: item.commit?.author?.date ?? null,
+    htmlUrl: item.html_url ?? "",
+  }));
+}

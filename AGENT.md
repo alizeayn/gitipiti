@@ -481,7 +481,7 @@ The test server hosts other projects. Treat it as production for someone else.
   loopback port and add a dedicated nginx vhost. Do not edit unrelated vhosts.
 - Do not mount the host Docker socket into any project container.
 - Set CPU, memory, pids, and log-size limits. Target ≤ 1.9 GB RAM / ≤ 1.7 vCPU
-  under normal load on the shared host, with agent concurrency 1.
+  under normal load on the shared host, with agent concurrency 2.
 - Keep the project's disk footprint ≤ 3 GB on the current server until free
   space improves. Pull prebuilt images from GHCR; do not build large images on
   the host.

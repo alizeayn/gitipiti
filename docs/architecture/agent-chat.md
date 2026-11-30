@@ -67,11 +67,18 @@ sequenceDiagram
 - Run-scoped LLM key passed in the internal request; not stored by the agent.
 - `ResourceLoader` loads no extensions, skills, prompts, themes, or context
   files from the repository.
-- Tools are custom and read-only: `read_file`, `search_code`, `list_files`.
+- Tools are custom and read-only: `read_file`, `search_code`, `list_files`,
+  `list_issues`, `get_issue`, `list_pull_requests`, `get_pull_request`,
+  `list_releases`, `list_commits`.
+- Issue/PR/release/commit data is a worker-prepared context snapshot under
+  `.gitipiti-context/`; there is no live GitHub access from the agent.
 - No bash, edit, write, codemode, MCP, or package installation.
 - File paths are canonicalized and must remain inside the assigned workspace;
   symlinks that escape are rejected.
-- Concurrency is one on the shared host.
+- Concurrency is capped at two on the shared host; the UI reports busy if both
+  slots are occupied.
+- An abort endpoint stops a run; the web route keeps the upstream run alive if
+  the browser disconnects so the final/partial answer can still be persisted.
 
 ---
 
@@ -93,8 +100,11 @@ sequenceDiagram
 
 - Project page has a dedicated "Ask this project" panel.
 - Workspace states: missing/queued/preparing/ready/failed.
-- Tool activity is shown while the agent investigates.
-- Streaming tokens, stop button, retry, and a mobile-safe composer.
+- Compact progress milestones are shown while the agent investigates; raw tool
+  names, logs, and chain-of-thought are not exposed.
+- Streaming tokens, stop/abort, retry, and a mobile-safe composer.
+- Full-screen mode provides a minimal distraction-free chat with a close action
+  and the same composer/full-screen toggle.
 - Message direction uses the message's stored language, not the current UI
   locale.
 - Code blocks and inline code are LTR in both locales.

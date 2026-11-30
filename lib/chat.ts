@@ -1,5 +1,6 @@
 import { query } from "./db";
 import type { Locale, Project } from "./types";
+import { detectLanguage } from "./language";
 
 export type ChatMessage = {
   id: string;
@@ -80,7 +81,7 @@ export async function saveMessage(options: {
     role: options.role,
     content: options.content,
     citations,
-    language: options.language ?? null,
+    language: options.role === "assistant" ? detectLanguage(options.content, (options.language as Locale) ?? "en") : options.language ?? null,
     model: options.model ?? null,
     createdAt: result.rows[0].created_at instanceof Date
       ? result.rows[0].created_at.toISOString()

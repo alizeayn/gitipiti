@@ -2284,7 +2284,7 @@ resources it needs and must not interfere with existing applications.
    Suggested starting envelope for the shared test server:
    - web: 0.30 CPU, 384 MB, 128 pids;
    - worker: 0.40 CPU, 512 MB, 256 pids;
-   - agent: 0.60 CPU, 640 MB, 192 pids, max concurrency 1 on this host;
+   - agent: 0.60 CPU, 640 MB, 192 pids, max concurrency 2 on this host;
    - postgres: 0.30 CPU, 320 MB, 128 pids; shared buffers tuned small;
    - total long-running target: ≤ 1.9 GB RAM and ≤ 1.7 vCPU under normal load,
      leaving headroom for existing services. Reduce limits if the host is under
@@ -3086,8 +3086,12 @@ be replaced without application changes.
   path:line citations, message language metadata, and persisted Pi session
   files for follow-up memory.
 - Project chat UI on the project page with workspace preparation states,
-  streaming tool activity, stop/retry behavior, mobile composer, and RTL-aware
-  message rendering.
+  compact progress milestones, streaming answers, stop/abort, mobile composer,
+  RTL-aware message rendering, and a dedicated full-screen mode.
+- Worker-prepared issue/PR/release/commit context snapshots and read-only agent
+  tools for project activity questions.
+- Abort endpoint, watchdog, partial/final persistence on client disconnect, and
+  an explicit per-turn answer-language directive.
 - `runtime-init` one-shot volume ownership service in Compose.
 - Smoke-chat test covering workspace preparation, streamed answer, citations,
   and persistence.
@@ -3102,3 +3106,4 @@ be replaced without application changes.
 | 2026-11-30 | 0.2 | Added MiMo V2.6 Flash defaults, agent thinking level medium, owner-managed LLM settings, mobile-first UX requirements, durable background processing/resume, and shared-server isolation constraints. |
 | 2026-11-30 | 0.3 | Stage 1 demo implementation notes, actual-vs-target status, and deliberate shortcuts. |
 | 2026-11-30 | 0.4 | Stage 2 isolated agent, workspace preparation, project chat, citations, and deployment updates. |
+| 2026-11-30 | 0.5 | Full-screen chat, progress milestones, issue/PR context tools, abort/persistence hardening, and language fixes. |

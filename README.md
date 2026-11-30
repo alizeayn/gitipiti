@@ -20,8 +20,9 @@ The app now includes:
 - project detail pages, feedback, mobile-first layout, light/dark themes;
 - owner-managed LLM API key and per-purpose model settings (encrypted at rest);
 - a durable background worker for summaries and repository snapshots;
-- a dedicated, isolated Pi Agent service with read-only workspace tools,
-  project-scoped chat sessions, streaming answers, and path:line citations.
+- a dedicated, isolated Pi Agent service with read-only workspace and issue/PR
+  tools, project-scoped chat sessions, streaming answers, path:line citations,
+  compact progress milestones, and a full-screen chat mode.
 
 Still incomplete: Explore topics, star-velocity snapshots, personalized ranking,
 Drizzle migrations, pg-boss, Better Auth, PWA offline support, and the full

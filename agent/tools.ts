@@ -3,7 +3,7 @@ import path from "node:path";
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 
-const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", "coverage", "vendor", ".venv", "venv", "__pycache__"]);
+const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", "coverage", "vendor", ".venv", "venv", "__pycache__", ".gitipiti-context"]);
 const MAX_READ_BYTES = 48_000;
 const MAX_READ_LINES = 500;
 const MAX_MATCHES = 120;
@@ -28,6 +28,41 @@ function looksBinary(buffer: Buffer): boolean {
 function formatLine(line: string, number: number): string {
   return `${String(number).padStart(5, " ")}: ${line}`;
 }
+
+async function readContext<T>(root: string, name: string): Promise<T> {
+  const file = path.join(root, ".gitipiti-context", name);
+  const info = await stat(file);
+  if (!info.isFile()) throw new Error(`Missing project context: ${name}`);
+  return JSON.parse(await readFile(file, "utf8")) as T;
+}
+
+type IssueRecord = {
+  number: number;
+  title: string;
+  state: string;
+  author: string | null;
+  labels: string[];
+  body: string;
+  comments: number;
+  htmlUrl: string;
+  updatedAt: string | null;
+};
+
+type PullRecord = {
+  number: number;
+  title: string;
+  state: string;
+  draft: boolean;
+  merged: boolean;
+  author: string | null;
+  labels: string[];
+  body: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  htmlUrl: string;
+  updatedAt: string | null;
+};
 
 async function walk(root: string, callback: (file: string, relative: string) => Promise<boolean>) {
   let scanned = 0;
@@ -165,5 +200,114 @@ export function createWorkspaceTools(workspacePath: string) {
     },
   });
 
-  return [readFileTool, searchTool, listTool];
+
+  const listIssuesTool = defineTool({
+    name: "list_issues",
+    label: "List issues",
+    description: "List issues from the repository context snapshot, including state, labels, author, comment count, and URL. Use this for issue overview questions.",
+    parameters: Type.Object({
+      state: Type.Optional(Type.String({ description: "open, closed, or all" })),
+      limit: Type.Optional(Type.Number({ description: "Maximum issues, capped at 30" })),
+    }),
+    execute: async (_id, params, _signal) => {
+      await init;
+      const records = await readContext<IssueRecord[]>(root, "issues.json");
+      const state = (params.state ?? "open").toLowerCase();
+      const limit = Math.min(params.limit ?? 20, 30);
+      const filtered = records.filter((item) => state === "all" || item.state === state).slice(0, limit);
+      const text = filtered.length
+        ? filtered.map((item) => `#${item.number} [${item.state}] ${item.title}${item.labels.length ? ` — ${item.labels.join(", ")}` : ""}${item.comments ? ` — ${item.comments} comments` : ""} — ${item.htmlUrl}`).join("\n")
+        : `No ${state} issues in the repository context snapshot.`;
+      return { content: [{ type: "text", text }], details: {} };
+    },
+  });
+
+  const getIssueTool = defineTool({
+    name: "get_issue",
+    label: "Get issue",
+    description: "Read one issue from the repository context snapshot: title, body, state, labels, author, comment count, and URL.",
+    parameters: Type.Object({ number: Type.Number({ description: "Issue number" }) }),
+    execute: async (_id, params, _signal) => {
+      await init;
+      const records = await readContext<IssueRecord[]>(root, "issues.json");
+      const issue = records.find((item) => item.number === params.number);
+      if (!issue) throw new Error(`Issue #${params.number} is not in the context snapshot`);
+      return {
+        content: [{ type: "text", text: `Issue #${issue.number}: ${issue.title}\nState: ${issue.state}\nAuthor: ${issue.author ?? "unknown"}\nLabels: ${issue.labels.join(", ") || "none"}\nComments: ${issue.comments}\nURL: ${issue.htmlUrl}\n\n${issue.body || "(no body)"}` }],
+        details: {},
+      };
+    },
+  });
+
+  const listPullsTool = defineTool({
+    name: "list_pull_requests",
+    label: "List pull requests",
+    description: "List pull requests from the repository context snapshot, including state, draft/merged status, size, and URL.",
+    parameters: Type.Object({
+      state: Type.Optional(Type.String({ description: "open, closed, or all" })),
+      limit: Type.Optional(Type.Number({ description: "Maximum pull requests, capped at 20" })),
+    }),
+    execute: async (_id, params, _signal) => {
+      await init;
+      const records = await readContext<PullRecord[]>(root, "pull_requests.json");
+      const state = (params.state ?? "open").toLowerCase();
+      const limit = Math.min(params.limit ?? 15, 20);
+      const filtered = records.filter((item) => state === "all" || item.state === state).slice(0, limit);
+      const text = filtered.length
+        ? filtered.map((item) => `#${item.number} [${item.state}${item.draft ? ", draft" : ""}${item.merged ? ", merged" : ""}] ${item.title} — +${item.additions}/-${item.deletions} in ${item.changedFiles} files — ${item.htmlUrl}`).join("\n")
+        : `No ${state} pull requests in the repository context snapshot.`;
+      return { content: [{ type: "text", text }], details: {} };
+    },
+  });
+
+  const getPullTool = defineTool({
+    name: "get_pull_request",
+    label: "Get pull request",
+    description: "Read one pull request from the repository context snapshot: title, body, state, size, author, and URL.",
+    parameters: Type.Object({ number: Type.Number({ description: "Pull request number" }) }),
+    execute: async (_id, params, _signal) => {
+      await init;
+      const records = await readContext<PullRecord[]>(root, "pull_requests.json");
+      const pull = records.find((item) => item.number === params.number);
+      if (!pull) throw new Error(`Pull request #${params.number} is not in the context snapshot`);
+      return {
+        content: [{ type: "text", text: `Pull request #${pull.number}: ${pull.title}\nState: ${pull.state}${pull.draft ? " (draft)" : ""}${pull.merged ? " (merged)" : ""}\nAuthor: ${pull.author ?? "unknown"}\nSize: +${pull.additions}/-${pull.deletions} in ${pull.changedFiles} files\nURL: ${pull.htmlUrl}\n\n${pull.body || "(no body)"}` }],
+        details: {},
+      };
+    },
+  });
+
+  const listReleasesTool = defineTool({
+    name: "list_releases",
+    label: "List releases",
+    description: "List recent releases from the repository context snapshot.",
+    parameters: Type.Object({ limit: Type.Optional(Type.Number({ description: "Maximum releases, capped at 10" })) }),
+    execute: async (_id, params, _signal) => {
+      await init;
+      const records = await readContext<Array<{ tag: string; name: string; prerelease: boolean; publishedAt: string | null; htmlUrl: string }>>(root, "releases.json");
+      const limit = Math.min(params.limit ?? 10, 10);
+      const text = records.length
+        ? records.slice(0, limit).map((item) => `${item.tag} — ${item.name}${item.prerelease ? " (pre-release)" : ""} — ${item.publishedAt ?? "unknown date"} — ${item.htmlUrl}`).join("\n")
+        : "No releases in the repository context snapshot.";
+      return { content: [{ type: "text", text }], details: {} };
+    },
+  });
+
+  const listCommitsTool = defineTool({
+    name: "list_commits",
+    label: "List commits",
+    description: "List recent commits from the repository context snapshot.",
+    parameters: Type.Object({ limit: Type.Optional(Type.Number({ description: "Maximum commits, capped at 20" })) }),
+    execute: async (_id, params, _signal) => {
+      await init;
+      const records = await readContext<Array<{ sha: string; message: string; author: string | null; date: string | null; htmlUrl: string }>>(root, "commits.json");
+      const limit = Math.min(params.limit ?? 15, 20);
+      const text = records.length
+        ? records.slice(0, limit).map((item) => `${item.sha} — ${item.message} — ${item.author ?? "unknown"} — ${item.date ?? ""} — ${item.htmlUrl}`).join("\n")
+        : "No commits in the repository context snapshot.";
+      return { content: [{ type: "text", text }], details: {} };
+    },
+  });
+
+  return [readFileTool, searchTool, listTool, listIssuesTool, getIssueTool, listPullsTool, getPullTool, listReleasesTool, listCommitsTool];
 }

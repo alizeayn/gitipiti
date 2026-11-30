@@ -229,7 +229,7 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
         </aside>
       </div>
 
-      <ProjectChat projectId={project.id} locale={locale} />
+      <ProjectChat projectId={project.id} projectName={project.fullName} locale={locale} />
     </div>
   );
 }

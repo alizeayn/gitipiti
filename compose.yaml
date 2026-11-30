@@ -130,7 +130,7 @@ services:
       PI_CODING_AGENT_DIR: /data/agent
       PI_OFFLINE: "1"
       PI_SKIP_VERSION_CHECK: "1"
-      AGENT_MAX_CONCURRENCY: "1"
+      AGENT_MAX_CONCURRENCY: "2"
     volumes:
       - gitipiti_workspaces:/data/workspaces:ro
       - gitipiti_agent_sessions:/data/sessions

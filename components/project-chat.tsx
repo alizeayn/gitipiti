@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
-import { AlertTriangle, Bot, Loader2, Send, Square, Terminal } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, Loader2, Maximize2, Minimize2, Send, Square, Terminal, X } from "lucide-react";
 import type { ChatMessage } from "@/lib/chat";
 import type { Locale } from "@/lib/types";
+import { detectLanguage } from "@/lib/language";
 import { direction, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -18,17 +19,34 @@ type WorkspaceView = {
   error: string | null;
 };
 
-export function ProjectChat({ projectId, locale }: { projectId: string; locale: Locale }) {
+type StatusItem = { phase: string; message: string };
+
+type PendingReply = {
+  preamble: string;
+  statuses: StatusItem[];
+  final: string;
+};
+
+export function ProjectChat({ projectId, projectName, locale }: { projectId: string; projectName: string; locale: Locale }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [workspace, setWorkspace] = useState<WorkspaceView>({ status: "missing", path: null, error: null });
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState(false);
-  const [tool, setTool] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingReply | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const runIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [fullscreen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,7 +91,7 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
   useEffect(() => {
     const node = listRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [messages, streaming, tool]);
+  }, [messages, pending, streaming]);
 
   const canAsk = workspace.status === "ready" && !loading && !streaming;
   async function prepare() {
@@ -96,7 +114,8 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
     setDraft("");
     setError(null);
     setStreaming(true);
-    setTool(null);
+    setPending({ preamble: "", statuses: [], final: "" });
+    runIdRef.current = null;
     const tempUser: ChatMessage = {
       id: `temp-user-${Date.now()}`,
       role: "user",
@@ -106,16 +125,7 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
       model: null,
       createdAt: new Date().toISOString(),
     };
-    const assistantId = `temp-assistant-${Date.now()}`;
-    setMessages((current) => [...current, tempUser, {
-      id: assistantId,
-      role: "assistant",
-      content: "",
-      citations: [],
-      language: locale,
-      model: null,
-      createdAt: new Date().toISOString(),
-    }]);
+    setMessages((current) => [...current, tempUser]);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -128,13 +138,14 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
       });
       if (response.status === 202) {
         setWorkspace((current) => ({ ...current, status: "queued" }));
-        setMessages((current) => current.filter((item) => item.id !== tempUser.id && item.id !== assistantId));
+        setMessages((current) => current.filter((item) => item.id !== tempUser.id));
+        setPending(null);
         return;
       }
       if (!response.ok || !response.body) {
         const data = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
-        setError(data?.error?.code === "agent_busy" ? t(locale, "chatThinking") : t(locale, "chatError"));
-        setMessages((current) => current.filter((item) => item.id !== assistantId));
+        setError(data?.error?.code === "agent_busy" ? t(locale, "chatBusy") : t(locale, "chatError"));
+        setPending(null);
         return;
       }
 
@@ -152,48 +163,80 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
           if (!line) continue;
           const event = JSON.parse(line.slice(6)) as {
             type: string;
+            runId?: string;
             delta?: string;
             text?: string;
-            name?: string;
+            phase?: string;
             message?: string;
+            code?: string;
           };
-          if (event.type === "token" && event.delta) {
-            setMessages((current) => current.map((item) =>
-              item.id === assistantId ? { ...item, content: item.content + event.delta } : item,
-            ));
-          } else if (event.type === "tool") {
-            setTool(event.name ?? null);
-          } else if (event.type === "tool_end") {
-            setTool(null);
+          if (event.type === "start" && event.runId) {
+            runIdRef.current = event.runId;
+          } else if (event.type === "preamble" && event.text) {
+            setPending((current) => current ? { ...current, preamble: event.text! } : current);
+          } else if (event.type === "status" && event.phase && event.message) {
+            setPending((current) => {
+              if (!current) return current;
+              const last = current.statuses[current.statuses.length - 1];
+              if (last?.message === event.message) return current;
+              return { ...current, statuses: [...current.statuses, { phase: event.phase!, message: event.message! }].slice(-5) };
+            });
+          } else if (event.type === "token" && event.delta) {
+            setPending((current) => current ? { ...current, final: current.final + event.delta } : current);
           } else if (event.type === "done") {
-            setMessages((current) => current.map((item) =>
-              item.id === assistantId
-                ? { ...item, content: event.text ?? item.content, model: null }
-                : item,
-            ));
-            setTool(null);
+            const finalText = (event.text ?? "").trim();
+            if (finalText) {
+              setMessages((current) => [...current, {
+                id: `assistant-${Date.now()}`,
+                role: "assistant",
+                content: finalText,
+                citations: [],
+                language: locale,
+                model: null,
+                createdAt: new Date().toISOString(),
+              }]);
+            }
+            setPending(null);
           } else if (event.type === "error") {
-            setError(event.message || t(locale, "chatError"));
-            setMessages((current) => current.filter((item) => item.id !== assistantId));
+            setError(event.code === "timeout" ? t(locale, "chatTimeout") : t(locale, "chatError"));
+            setPending(null);
           }
         }
       }
     } catch (streamError) {
       if (!(streamError instanceof DOMException && streamError.name === "AbortError")) {
         setError(t(locale, "chatError"));
-        setMessages((current) => current.filter((item) => item.id !== assistantId));
+        setPending(null);
       }
     } finally {
       setStreaming(false);
-      setTool(null);
       abortRef.current = null;
     }
   }
 
   function stop() {
     abortRef.current?.abort();
+    if (runIdRef.current) {
+      void fetch(`/api/projects/${projectId}/chat/abort`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: runIdRef.current }),
+      }).catch(() => {});
+    }
+    if (pending?.final.trim()) {
+      const finalText = pending.final.trim();
+      setMessages((current) => [...current, {
+        id: `assistant-stopped-${Date.now()}`,
+        role: "assistant",
+        content: finalText,
+        citations: [],
+        language: locale,
+        model: null,
+        createdAt: new Date().toISOString(),
+      }]);
+    }
+    setPending(null);
     setStreaming(false);
-    setTool(null);
   }
 
   const workspaceLabel =
@@ -205,34 +248,45 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
           ? t(locale, "chatWorkspaceQueued")
           : t(locale, "chatPreparing");
 
-  return (
-    <section id="project-chat" className="mt-6 scroll-mt-24">
-      <div className="surface overflow-hidden">
-        <div className="flex flex-col gap-2 border-b border-[var(--border)] p-4 md:flex-row md:items-center md:justify-between md:p-5">
-          <div className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-              <Bot size={18} />
-            </span>
-            <div>
-              <h2 className="text-sm font-semibold">{t(locale, "chatTitle")}</h2>
-              <p className="mt-0.5 text-xs text-[var(--muted)]">{t(locale, "chatSubtitle")}</p>
+  const content = (
+      <div className={cn("overflow-hidden", fullscreen ? "flex h-full min-h-0 flex-col bg-[var(--surface)] md:rounded-2xl md:border md:border-[var(--border)]" : "surface")}>
+        {fullscreen ? (
+          <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold">{projectName}</div>
+              <div className="text-[11px] text-[var(--muted)]">{workspaceLabel}</div>
             </div>
+            <button type="button" className="icon-btn" onClick={() => setFullscreen(false)} aria-label="Close full-screen chat">
+              <X size={18} />
+            </button>
           </div>
-          <span className={cn(
-            "badge self-start",
-            workspace.status === "ready" ? "badge-ready" : workspace.status === "failed" ? "badge-failed" : "badge-processing",
-          )}>
-            {workspace.status === "ready" ? null : <Loader2 size={12} className={workspace.status === "failed" ? "" : "animate-spin"} />}
-            {workspaceLabel}
-          </span>
-        </div>
+        ) : (
+          <div className="flex flex-col gap-2 border-b border-[var(--border)] p-4 md:flex-row md:items-center md:justify-between md:p-5">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                <Bot size={18} />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold">{t(locale, "chatTitle")}</h2>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">{t(locale, "chatSubtitle")}</p>
+              </div>
+            </div>
+            <span className={cn(
+              "badge self-start",
+              workspace.status === "ready" ? "badge-ready" : workspace.status === "failed" ? "badge-failed" : "badge-processing",
+            )}>
+              {workspace.status === "ready" ? null : <Loader2 size={12} className={workspace.status === "failed" ? "" : "animate-spin"} />}
+              {workspaceLabel}
+            </span>
+          </div>
+        )}
 
         {workspace.status !== "ready" ? (
           <div className="p-4 md:p-5">
             <div className="rounded-xl bg-[var(--surface-2)] p-4 text-xs leading-6 text-[var(--muted)]">
               {workspace.status === "failed" ? workspace.error : t(locale, "chatPreparingHint")}
             </div>
-            <button type="button" className="btn mt-3" onClick={prepare} disabled={preparing || workspace.status === "queued" || workspace.status === "preparing"}>
+            <button type="button" className="btn mt-3" onClick={prepare} disabled={preparing}>
               {preparing ? <Loader2 size={15} className="animate-spin" /> : <Terminal size={15} />}
               {workspace.status === "failed" ? t(locale, "chatRetryWorkspace") : t(locale, "chatPrepare")}
             </button>
@@ -241,7 +295,7 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
 
         {workspace.status === "ready" ? (
           <>
-            <div ref={listRef} className="max-h-[520px] min-h-[220px] space-y-4 overflow-y-auto p-4 md:p-5">
+            <div ref={listRef} className={cn("space-y-4 overflow-y-auto p-4 md:p-5", fullscreen ? "min-h-0 flex-1" : "max-h-[520px] min-h-[220px]")}>
               {loading ? (
                 <div className="flex items-center gap-2 text-xs text-[var(--muted)]"><Loader2 size={14} className="animate-spin" /> {t(locale, "chatThinking")}</div>
               ) : messages.length === 0 ? (
@@ -249,12 +303,7 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
               ) : (
                 messages.map((message) => <MessageBubble key={message.id} message={message} locale={locale} />)
               )}
-              {tool ? (
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-[11px] text-[var(--muted)]">
-                  <Terminal size={12} />
-                  {t(locale, "chatToolUsed")} <span className="mono">{tool}</span>
-                </div>
-              ) : null}
+              {pending ? <PendingBubble pending={pending} locale={locale} /> : null}
             </div>
 
             <div className="border-t border-[var(--border)] p-3 md:p-4">
@@ -277,6 +326,15 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
                   dir="auto"
                   disabled={!canAsk}
                 />
+                <button
+                  type="button"
+                  className="icon-btn h-11 w-11 shrink-0 border border-[var(--border)]"
+                  onClick={() => setFullscreen((value) => !value)}
+                  aria-label={fullscreen ? "Exit full screen" : "Open full-screen chat"}
+                  title={fullscreen ? "Exit full screen" : "Open full-screen chat"}
+                >
+                  {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
                 {streaming ? (
                   <button type="button" className="btn btn-danger h-11 shrink-0" onClick={stop}>
                     <Square size={15} /> {t(locale, "chatStop")}
@@ -293,6 +351,19 @@ export function ProjectChat({ projectId, locale }: { projectId: string; locale: 
           </>
         ) : null}
       </div>
+  );
+
+  if (fullscreen) {
+    return (
+      <div className="fixed inset-0 z-[100] flex h-[100dvh] flex-col bg-[var(--bg)] p-0 md:p-4">
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <section id="project-chat" className="mt-6 scroll-mt-24">
+      {content}
     </section>
   );
 }
@@ -305,8 +376,7 @@ function MessageBubble({
   locale: Locale;
 }) {
   const assistant = message.role === "assistant";
-  const detectedLanguage: Locale = /[\u0600-\u06FF]/.test(message.content) ? "fa" : "en";
-  const messageLocale: Locale = message.language === "fa" || message.language === "en" ? message.language : detectedLanguage;
+  const messageLocale: Locale = message.language === "fa" || message.language === "en" ? message.language : detectLanguage(message.content, locale);
   return (
     <div className={cn("flex gap-2", assistant ? "items-start" : "flex-row-reverse items-start")}>
       <span className={cn(
@@ -370,6 +440,43 @@ function MarkdownContent({ content, language }: { content: string; language: Loc
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} components={components}>
         {content}
       </ReactMarkdown>
+    </div>
+  );
+}
+
+
+function PendingBubble({ pending, locale }: { pending: PendingReply; locale: Locale }) {
+  const visibleStatuses = pending.statuses.slice(-4);
+  return (
+    <div className="flex items-start gap-2">
+      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+        <Bot size={14} />
+      </span>
+      <div className="min-w-0 max-w-[92%] rounded-2xl bg-[var(--surface-2)] px-3.5 py-2.5 text-[13px] leading-6">
+        {pending.preamble ? (
+          <p dir={direction(locale)} className="mb-2 text-[var(--text)]">{pending.preamble}</p>
+        ) : null}
+        {visibleStatuses.length ? (
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
+            {visibleStatuses.map((status, index) => {
+              const current = index === visibleStatuses.length - 1;
+              return (
+                <div key={`${status.phase}-${index}`} className={cn("flex items-start gap-2 text-[11px] leading-5", current ? "text-[var(--text)]" : "text-[var(--muted)]")}>
+                  {current ? <Loader2 size={12} className="mt-0.5 shrink-0 animate-spin text-[var(--accent)]" /> : <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-[var(--success)]" />}
+                  <span>{status.message}</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 text-[11px] text-[var(--muted)]"><Loader2 size={12} className="animate-spin" />{t(locale, "chatThinking")}</div>
+        )}
+        {pending.final ? (
+          <div className="mt-2">
+            <MarkdownContent content={pending.final} language={detectLanguage(pending.final, locale)} />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

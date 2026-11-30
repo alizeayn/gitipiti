@@ -42,7 +42,7 @@ Implications:
 - Keep the project footprint ≤ 3 GB until free space improves.
 - Pull prebuilt images; do not build large images on the host.
 - Use tight CPU/memory/pids limits and log rotation.
-- Agent concurrency 1; background LLM concurrency 1 on this host.
+- Agent concurrency 2; background LLM concurrency 1 on this host.
 - Verify ports and disk before each deployment.
 
 ---

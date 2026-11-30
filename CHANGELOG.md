@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] — 2026-11-30
+
+### Added
+
+- Full-screen chat mode with a minimal, distraction-free layout and a composer
+  toggle.
+- Concise agent progress milestones (thinking, searching, inspecting,
+  analyzing, preparing the response) streamed alongside the answer, with no raw
+  tool logs or chain-of-thought.
+- Issue, pull-request, release, and commit context tools for project chat.
+- Repository context snapshots fetched by the worker and stored read-only in the
+  workspace.
+- Agent abort endpoint, partial-answer persistence, and final-answer persistence
+  that survives client disconnects.
+- Explicit per-turn answer-language directive and message-language detection.
+- Agent concurrency increased to two on the shared host.
+
+### Fixed
+
+- Repeated 429/busy failures during long investigations.
+- 5-minute runs appearing to hang without user-visible progress.
+- Issue questions being refused because no issue/PR tools existed.
+- English questions being answered in Persian because of prior session history.
+- Lost answers when the browser disconnected before the stream completed.
+- Mobile/full-screen composer layout and message direction fallback.
+
 ## [0.2.0] — 2026-11-30
 
 ### Added
