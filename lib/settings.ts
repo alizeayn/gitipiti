@@ -1,0 +1,198 @@
+import { query } from "./db";
+import { decryptSecret, encryptSecret, maskSecret, type EncryptedSecret } from "./crypto";
+import type { LlmSettingsView } from "./types";
+import { DEFAULT_MODEL, SUMMARY_MODELS } from "./models";
+
+
+type StoredLlmConfig = {
+  apiKey?: EncryptedSecret;
+  last4?: string;
+  model: string;
+  discoveryModel: string;
+  agentModel: string;
+  providerStatus: "healthy" | "degraded" | "blocked";
+  providerMessage?: string | null;
+  lastValidatedAt?: string | null;
+  updatedAt?: string;
+};
+
+export class LlmSettingsError extends Error {
+  constructor(
+    public code: "invalid_key" | "invalid_model" | "missing_key" | "provider_error",
+    message: string,
+  ) {
+    super(message);
+    this.name = "LlmSettingsError";
+  }
+}
+
+async function getRawConfig(): Promise<StoredLlmConfig | null> {
+  const result = await query<{ value: StoredLlmConfig }>(
+    "SELECT value FROM app_settings WHERE key = 'llm_config'",
+  );
+  return result.rows[0]?.value ?? null;
+}
+
+async function saveRawConfig(config: StoredLlmConfig): Promise<void> {
+  await query(
+    `INSERT INTO app_settings (key, value, updated_at)
+     VALUES ('llm_config', $1::jsonb, now())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [JSON.stringify(config)],
+  );
+}
+
+function effectiveConfig(config: StoredLlmConfig | null): StoredLlmConfig {
+  return {
+    model: config?.model || process.env.LLM_DEFAULT_MODEL || DEFAULT_MODEL,
+    discoveryModel:
+      config?.discoveryModel ||
+      process.env.LLM_DISCOVERY_MODEL ||
+      config?.model ||
+      DEFAULT_MODEL,
+    agentModel: config?.agentModel || process.env.LLM_AGENT_MODEL || config?.model || DEFAULT_MODEL,
+    providerStatus: config?.providerStatus || (process.env.OPENCODE_API_KEY ? "healthy" : "blocked"),
+    providerMessage: config?.providerMessage ?? null,
+    lastValidatedAt: config?.lastValidatedAt ?? null,
+    apiKey: config?.apiKey,
+    last4: config?.last4,
+    updatedAt: config?.updatedAt,
+  };
+}
+
+export async function getLlmSettingsView(): Promise<LlmSettingsView> {
+  const config = effectiveConfig(await getRawConfig());
+  const envKey = process.env.OPENCODE_API_KEY || "";
+  const keySource = config.apiKey ? "database" : envKey ? "environment" : "missing";
+  return {
+    maskedKey: config.apiKey ? `••••••••${config.last4 ?? "????"}` : envKey ? maskSecret(envKey) : "—",
+    keySource,
+    model: config.model,
+    discoveryModel: config.discoveryModel,
+    agentModel: config.agentModel,
+    providerStatus: config.providerStatus,
+    providerMessage: config.providerMessage ?? null,
+    lastValidatedAt: config.lastValidatedAt ?? null,
+  };
+}
+
+export async function getActiveApiKey(): Promise<string> {
+  const config = await getRawConfig();
+  if (config?.apiKey) return decryptSecret(config.apiKey);
+  const envKey = process.env.OPENCODE_API_KEY;
+  if (!envKey) throw new LlmSettingsError("missing_key", "No OpenCode Go API key is configured");
+  return envKey;
+}
+
+export async function getModelForPurpose(
+  purpose: "discovery" | "summary" | "agent",
+): Promise<string> {
+  const config = effectiveConfig(await getRawConfig());
+  if (purpose === "discovery") return config.discoveryModel;
+  if (purpose === "agent") return config.agentModel;
+  return config.model;
+}
+
+export async function validateOpenCodeKey(key: string): Promise<void> {
+  const base =
+    process.env.OPENCODE_BASE_URL?.replace(/\/$/, "") ||
+    "https://opencode.ai/inference/go/openai/v1";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const response = await fetch(`${base}/models`, {
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "User-Agent": "gitipiti/0.1",
+        "x-opencode-session": crypto.randomUUID(),
+      },
+      signal: controller.signal,
+    });
+    if (response.status === 401 || response.status === 403) {
+      throw new LlmSettingsError("invalid_key", "The provider rejected this API key");
+    }
+    if (!response.ok) {
+      throw new LlmSettingsError("provider_error", `Provider returned HTTP ${response.status}`);
+    }
+  } catch (error) {
+    if (error instanceof LlmSettingsError) throw error;
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new LlmSettingsError("provider_error", "The provider did not respond in time");
+    }
+    throw new LlmSettingsError("provider_error", "Could not reach the provider");
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function setProviderStatus(
+  status: "healthy" | "degraded" | "blocked",
+  message: string | null,
+): Promise<void> {
+  const raw = await getRawConfig();
+  const config = effectiveConfig(raw);
+  config.providerStatus = status;
+  config.providerMessage = message;
+  config.updatedAt = new Date().toISOString();
+  if (status === "healthy") config.lastValidatedAt = config.updatedAt;
+  await saveRawConfig(config);
+}
+
+export async function resetBlockedWork(): Promise<void> {
+  await query(
+    `UPDATE processing_tasks
+     SET status = 'pending', attempts = 0, last_error = NULL, lease_until = NULL
+     WHERE status = 'blocked'`,
+  );
+  await query(
+    `UPDATE projects
+     SET summary_status = 'queued'
+     WHERE summary_status = 'blocked'`,
+  );
+}
+
+export async function saveLlmSettings(input: {
+  apiKey?: string;
+  model?: string;
+  discoveryModel?: string;
+  agentModel?: string;
+}): Promise<LlmSettingsView> {
+  const raw = await getRawConfig();
+  const config = effectiveConfig(raw);
+
+  if (input.apiKey !== undefined && input.apiKey.trim()) {
+    const key = input.apiKey.trim();
+    await validateOpenCodeKey(key);
+    config.apiKey = encryptSecret(key);
+    config.last4 = key.slice(-4);
+    config.providerStatus = "healthy";
+    config.providerMessage = null;
+    config.lastValidatedAt = new Date().toISOString();
+    await resetBlockedWork();
+  }
+
+  for (const field of ["model", "discoveryModel", "agentModel"] as const) {
+    const value = input[field];
+    if (value !== undefined) {
+      if (!(SUMMARY_MODELS as readonly string[]).includes(value)) {
+        throw new LlmSettingsError("invalid_model", `Unsupported model: ${value}`);
+      }
+      config[field] = value;
+    }
+  }
+
+  if (!config.model) config.model = DEFAULT_MODEL;
+  if (!config.discoveryModel) config.discoveryModel = config.model;
+  if (!config.agentModel) config.agentModel = config.model;
+  config.updatedAt = new Date().toISOString();
+  await saveRawConfig(config);
+  return getLlmSettingsView();
+}
+
+export async function testActiveKey(): Promise<LlmSettingsView> {
+  const key = await getActiveApiKey();
+  await validateOpenCodeKey(key);
+  await setProviderStatus("healthy", null);
+  await resetBlockedWork();
+  return getLlmSettingsView();
+}

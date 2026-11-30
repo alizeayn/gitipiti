@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document status | Draft v0.2 — for review |
-| Project stage | Stage 0 — initiation and specification review |
+| Document status | Draft v0.3 — Stage 1 demo implementation |
+| Project stage | Stage 1 — foundation and early demo (partial) |
 | Last updated | 2026-11-30 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
@@ -3032,9 +3032,50 @@ change.
 
 ---
 
-## 31. Change log
+## 31. Appendix D — Stage 1 demo implementation notes
+
+The first demo implements a deliberately thin vertical slice. See
+[`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md)
+for the authoritative implemented-vs-target table.
+
+Implemented:
+
+- Next.js dashboard, project detail, settings, login, mobile navigation, light/
+  dark theme, EN/FA cookie locale with explicit direction.
+- GitHub Trending adapter + Search API fallback + metadata enrichment.
+- Bilingual (EN/FA) summaries with OpenCode Go / `mimo-v2.6-flash`, README and
+  top-level tree context, Zod validation, one repair attempt.
+- PostgreSQL projects/tasks/feedback/settings/LLM usage tables; durable worker
+  using `FOR UPDATE SKIP LOCKED`, retries, blocked-provider state.
+- Owner-managed encrypted LLM key (AES-256-GCM), validation, masked display,
+  per-purpose model selection, test/resume.
+- Docker Compose on the shared server: dedicated project/network/volumes,
+  loopback web port, resource limits, existing nginx + temporary TLS domain in
+  environment only.
+- Unit tests (parser, crypto, password, summary schema) and a real HTTP smoke
+  test.
+
+Deliberate shortcuts to replace:
+
+- custom single-owner auth → Better Auth;
+- startup SQL schema → Drizzle migrations;
+- `SKIP LOCKED` worker → pg-boss + durable projection (or a formal ADR to keep
+  the simpler queue);
+- README/metadata summaries → code map + Pi Agent investigation;
+- cookie locale → next-intl routing/catalogs;
+- no service worker → Serwist PWA;
+- local server image builds → CI/GHCR images.
+
+The temporary demo hostname is intentionally not recorded in this public
+specification. It is controlled by deployment environment variables so it can
+be replaced without application changes.
+
+---
+
+## 32. Change log
 
 | Date | Version | Change |
 |---|---|---|
 | 2026-11-30 | 0.1 | Initial specification from the requirements brief; Stage 0 review. |
 | 2026-11-30 | 0.2 | Added MiMo V2.6 Flash defaults, agent thinking level medium, owner-managed LLM settings, mobile-first UX requirements, durable background processing/resume, and shared-server isolation constraints. |
+| 2026-11-30 | 0.3 | Stage 1 demo implementation notes, actual-vs-target status, and deliberate shortcuts. |

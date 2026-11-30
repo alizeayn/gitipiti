@@ -11,11 +11,21 @@ actually matter.
 
 ## Status
 
-**Stage 0 — Project initiation and specification review (complete; awaiting owner review).**
-The repository currently contains the project specification, engineering
-standards, architecture notes, and the Stage 0 development report. There is no
-application code yet. Stage 1 (Project Foundation) starts only after the
-initial decisions in this repository are reviewed and approved.
+**Stage 1 — Foundation and early demo (partial).**
+A working demo is deployed on a private temporary host. It includes:
+- single-owner authentication;
+- GitHub Trending discovery with a Search API fallback;
+- bilingual English/Persian project summaries generated with OpenCode Go +
+  MiMo V2.6 Flash;
+- project detail pages, feedback, mobile-first layout, light/dark themes;
+- owner-managed LLM API key and per-purpose model settings (encrypted at rest);
+- a durable background summary worker with retry/blocked-provider states.
+
+Still incomplete: the isolated Pi Agent chat/code investigation, Explore
+topics, Drizzle migrations, pg-boss, Better Auth, PWA offline support, and the
+full E2E/visual test suite. See the private `reports/` directory for the detailed
+stage report. The temporary deployment hostname is intentionally not recorded in
+this public repository.
 
 ## What the product will do
 
@@ -48,9 +58,9 @@ initial decisions in this repository are reviewed and approved.
 | Backend | Next.js route handlers + TypeScript domain packages + worker service | Proposed |
 | Database | PostgreSQL 18, Drizzle ORM, pg-boss job queue | Proposed |
 | Agent runtime | Project-owned, container-isolated Pi Agent (pinned npm package) | Proposed |
-| LLM | OpenCode Go; default model MiMo V2.6 Flash (`mimo-v2.6-flash`) | Proposed |
-| Agent | Pi Agent, thinking level `medium`, project-owned container | Proposed |
-| Auth | Better Auth, email/password, optional GitHub OAuth | Proposed |
+| LLM | OpenCode Go; default model MiMo V2.6 Flash (`mimo-v2.6-flash`) | Implemented demo |
+| Agent | Pi Agent, thinking level `medium`, project-owned container | Next stage |
+| Auth | Single-owner password/session now; Better Auth planned | Implemented demo |
 | Deployment | Docker Compose on the shared test server, isolated network/volumes, resource limits, existing nginx | Proposed |
 | PWA | Serwist + Next.js manifest | Proposed |
 | Testing | Vitest, Testcontainers, Playwright, MSW, agent eval suite | Proposed |
@@ -87,6 +97,7 @@ under `docs/` is maintained and published with the project.
 - [Project specification](spec.md)
 - [Engineering standards](AGENT.md)
 - [Documentation index](docs/README.md)
+- [Development setup](docs/development/setup.md)
 - [Architecture overview](docs/architecture/overview.md)
 - [Architecture decisions](docs/architecture/decisions/)
 - [Database draft](docs/database/schema-draft.md)

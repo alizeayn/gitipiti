@@ -1,0 +1,264 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  BookOpen,
+  CalendarDays,
+  ExternalLink,
+  GitFork,
+  Loader2,
+  RefreshCw,
+  Sparkles,
+  Star,
+} from "lucide-react";
+import type { Locale, Project } from "@/lib/types";
+import { direction, t } from "@/lib/i18n";
+import { formatDate, formatNumber } from "@/lib/utils";
+import { StatusBadge } from "@/components/status-badge";
+import { FeedbackButtons } from "@/components/feedback-buttons";
+
+const sectionKeys = ["overview", "problem", "status", "traction", "stack", "architecture", "contribution"] as const;
+const sectionLabelKeys = {
+  overview: "overview",
+  problem: "problem",
+  status: "status",
+  traction: "traction",
+  stack: "stack",
+  architecture: "architecture",
+  contribution: "contribution",
+} as const;
+
+export function ProjectDetail({ initialProject, locale }: { initialProject: Project; locale: Locale }) {
+  const [project, setProject] = useState(initialProject);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
+
+  const waiting = ["pending", "queued", "processing"].includes(project.summaryStatus);
+
+  useEffect(() => {
+    if (!waiting) return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(`/api/projects/${project.id}`, { cache: "no-store" });
+        if (!response.ok) return;
+        const data = (await response.json()) as { project: Project };
+        if (!cancelled) setProject(data.project);
+      } catch {
+        // Keep the current state; the user can retry.
+      }
+    }, 3_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [project.id, waiting]);
+
+  async function retry() {
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      const response = await fetch(`/api/projects/${project.id}/regenerate`, { method: "POST" });
+      if (!response.ok) throw new Error("retry failed");
+      setProject((current) => ({ ...current, summaryStatus: "queued", summaryError: null }));
+    } catch {
+      setRetryError(t(locale, "errorGeneric"));
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  return (
+    <div className="container-page py-6 md:py-9">
+      <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]">
+        <ArrowLeft size={14} className="arrow-back" />
+        {t(locale, "backToToday")}
+      </Link>
+
+      <header className="mt-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="chip chip-accent">{project.source === "search" ? t(locale, "explore") : t(locale, "trending")}</span>
+            {project.trendRank ? <span className="chip mono">#{project.trendRank}</span> : null}
+            <StatusBadge status={project.summaryStatus} locale={locale} />
+          </div>
+          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight md:text-3xl">
+            <bdi dir="ltr">{project.owner}/{project.name}</bdi>
+          </h1>
+          <p dir="auto" style={{ textAlign: locale === "fa" ? "right" : "left" }} className="mt-1.5 max-w-3xl text-sm leading-6 text-[var(--muted)]">{project.description || "—"}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--muted)]">
+            <span className="inline-flex items-center gap-1"><Star size={14} />{formatNumber(project.stars, locale)} {t(locale, "stars")}</span>
+            <span className="inline-flex items-center gap-1"><GitFork size={14} />{formatNumber(project.forks, locale)} {t(locale, "forks")}</span>
+            {project.starsGained ? <span className="chip chip-accent">+{formatNumber(project.starsGained, locale)} {t(locale, "starsToday")}</span> : null}
+            {project.language ? <span className="chip">{project.language}</span> : null}
+            <span className="inline-flex items-center gap-1"><CalendarDays size={14} />{formatDate(project.summaryGeneratedAt, locale)}</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <FeedbackButtons projectId={project.id} initial={project.feedback} locale={locale} />
+          <a href={project.htmlUrl} target="_blank" rel="noreferrer" className="btn">
+            <ExternalLink size={15} />
+            {t(locale, "openGitHub")}
+          </a>
+        </div>
+      </header>
+
+      {project.topics.length ? (
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {project.topics.map((topic) => <span key={topic} dir="ltr" className="chip">{topic}</span>)}
+        </div>
+      ) : null}
+
+      {project.summaryStatus === "blocked" ? (
+        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--warning)_28%,var(--border))] bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning)] sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+            <div>
+              <div className="font-semibold">{t(locale, "summaryBlocked")}</div>
+              <p className="mt-0.5 text-xs opacity-90">{project.summaryError || t(locale, "settingsProviderBlocked")}</p>
+            </div>
+          </div>
+          <Link href="/settings" className="btn">{t(locale, "settings")}</Link>
+        </div>
+      ) : null}
+
+      {project.summaryStatus === "failed" ? (
+        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)] sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+            <div>
+              <div className="font-semibold">{t(locale, "summaryFailed")}</div>
+              <p className="mt-0.5 text-xs opacity-90">{project.summaryError || t(locale, "errorGeneric")}</p>
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={retry} disabled={retrying}>
+            {retrying ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
+            {t(locale, "tryAgain")}
+          </button>
+        </div>
+      ) : null}
+      {retryError ? <p className="mt-2 text-xs text-[var(--danger)]">{retryError}</p> : null}
+
+      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div>
+          {project.summarySections ? (
+            <div className="summary-grid">
+              {sectionKeys.map((key) => {
+                const value = project.summarySections?.[key];
+                if (!value) return null;
+                const text = value[locale] || value.en;
+                return (
+                  <section key={key} className="card p-4 md:p-5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+                        <Sparkles size={14} />
+                      </span>
+                      <h2 className="text-sm font-semibold">{t(locale, sectionLabelKeys[key])}</h2>
+                    </div>
+                    <div
+                      className="prose-summary mt-3"
+                      lang={locale}
+                      dir={direction(locale)}
+                    >
+                      {text.split(/\n+/).filter(Boolean).map((paragraph, index) => (
+                        <p key={index} className={index ? "mt-2.5" : undefined}>{paragraph}</p>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <SummarySkeleton locale={locale} />
+          )}
+
+          {project.summarySections ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+              <span>
+                {t(locale, "generatedBy")} <span className="mono">{project.summaryModel ?? "—"}</span>
+                {project.summaryGeneratedAt ? ` · ${formatDate(project.summaryGeneratedAt, locale)}` : ""}
+              </span>
+              <button type="button" className="btn btn-ghost" onClick={retry} disabled={retrying}>
+                {retrying ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                {t(locale, "refreshSummary")}
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        <aside className="space-y-4">
+          <div className="surface p-4">
+            <h2 className="text-sm font-semibold">{t(locale, "stats")}</h2>
+            <dl className="mt-3 space-y-2.5 text-xs">
+              <Row label={t(locale, "stars")} value={formatNumber(project.stars, locale)} />
+              <Row label={t(locale, "forks")} value={formatNumber(project.forks, locale)} />
+              <Row label={t(locale, "language")} value={project.language ?? "—"} />
+              <Row label={t(locale, "lastUpdated")} value={formatDate(project.pushedAt, locale)} />
+              <Row label={t(locale, "discovered")} value={formatDate(project.discoveredAt, locale)} />
+            </dl>
+          </div>
+
+          <div className="surface p-4">
+            <h2 className="text-sm font-semibold">{t(locale, "evidence")}</h2>
+            <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{t(locale, "readmeBased")}</p>
+            <div className="mt-3 space-y-2">
+              <a href={project.htmlUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
+                <Code2Icon />
+                {t(locale, "sourceRepo")}
+                <ExternalLink size={12} />
+              </a>
+              <a href={`${project.htmlUrl}#readme`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
+                <BookOpen size={14} />
+                {t(locale, "sourceReadme")}
+                <ExternalLink size={12} />
+              </a>
+            </div>
+          </div>
+
+          <div className="surface p-4 text-xs leading-6 text-[var(--muted)]">
+            <p className="font-semibold text-[var(--text)]">{t(locale, "demoNote")}</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function SummarySkeleton({ locale }: { locale: Locale }) {
+  return (
+    <div>
+      <div className="surface flex items-center gap-3 p-4 text-sm text-[var(--muted)]">
+        <Loader2 size={17} className="animate-spin text-[var(--accent)]" />
+        <span>{t(locale, "summaryNotReady")}</span>
+      </div>
+      <div className="summary-grid mt-4">
+        {[0, 1, 2, 3].map((item) => (
+          <div key={item} className="card p-4">
+            <div className="skeleton h-4 w-24" />
+            <div className="mt-3 space-y-2">
+              <div className="skeleton h-3 w-full" />
+              <div className="skeleton h-3 w-11/12" />
+              <div className="skeleton h-3 w-4/5" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-[var(--muted)]">{label}</dt>
+      <dd className="font-medium">{value}</dd>
+    </div>
+  );
+}
+
+function Code2Icon() {
+  return <span className="mono text-[var(--accent)]">{"</>"}</span>;
+}

@@ -13,18 +13,27 @@ rules.
 
 ## 0. Current project state
 
-- **Stage 0 — Project initiation and specification review.**
-- The project specification is [`spec.md`](spec.md).
-- Architecture notes are under [`docs/architecture/`](docs/architecture/).
-- No application code exists until Stage 1 begins.
+- **Stage 1 — Foundation and early demo (partial).**
+- The project specification is [`spec.md`](spec.md); the implemented-vs-target
+  status is in [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md).
+- A working demo is deployed on a private temporary host. The hostname is
+  configured through environment variables and must not be hard-coded in the
+  public repository or documentation.
+- Implemented: Next.js dashboard, single-owner auth, GitHub Trending discovery,
+  bilingual MiMo V2.6 Flash summaries, project detail/feedback, encrypted
+  owner-managed LLM settings, durable `processing_tasks` worker, mobile/RTL
+  shell, Docker Compose isolation, health endpoint, unit + HTTP smoke tests.
+- Not yet implemented: isolated Pi Agent chat/code investigation, Explore
+  topics, Drizzle migrations, pg-boss, Better Auth, PWA offline, full E2E/
+  visual/agent eval suite.
 - The GitHub repository is <https://github.com/alizeayn/gitipiti>.
 - `reports/` and the original requirements brief are intentionally excluded
   from Git. Official documentation under `docs/` is committed.
 - The test server is shared with other applications. Isolation and resource
   limits are mandatory, not optional.
 
-When Stage 1 starts, update this section with the current stage and link the
-latest report. Keep it accurate.
+Do not treat the Stage 1 shortcuts as the final architecture. Replace them
+deliberately and record the migration in docs/ADRs.
 
 ---
 

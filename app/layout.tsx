@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/vazirmatn";
+import "./globals.css";
+import { getSessionFromCookies } from "@/lib/auth";
+import { direction, t } from "@/lib/i18n";
+import { getLocale, getTheme } from "@/lib/server-locale";
+import { SiteHeader } from "@/components/site-header";
+import { MobileNav } from "@/components/mobile-nav";
+
+export const metadata: Metadata = {
+  title: "Gitipiti — GitHub intelligence",
+  description: "A personal GitHub discovery and contribution workbench.",
+};
+
+const themeScript = `
+(function(){
+  try {
+    var stored = localStorage.getItem('gitipiti-theme');
+    var theme = stored === 'light' || stored === 'dark' ? stored : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme;
+  } catch (_) {}
+})();
+`;
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [locale, theme, authed] = await Promise.all([
+    getLocale(),
+    getTheme(),
+    getSessionFromCookies(),
+  ]);
+  const initialTheme = theme === "light" || theme === "dark" ? theme : undefined;
+
+  return (
+    <html
+      lang={locale}
+      dir={direction(locale)}
+      data-theme={initialTheme}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body>
+        <SiteHeader locale={locale} authed={authed} />
+        <main className="pb-24 md:pb-12">{children}</main>
+        {authed ? <MobileNav locale={locale} /> : null}
+        <footer className="mx-auto max-w-7xl px-4 pb-10 text-center text-xs text-[var(--muted)] md:px-6">
+          {t(locale, "demoNote")}
+        </footer>
+      </body>
+    </html>
+  );
+}

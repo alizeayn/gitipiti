@@ -47,6 +47,29 @@ Implications:
 
 ---
 
+## 2.1 Current Stage 1 demo deployment
+
+The first demo was deployed to the shared test server as a dedicated Compose
+project. The temporary hostname is intentionally not recorded in this public
+document; it is supplied through environment variables and an nginx vhost on the
+host. Replacing the domain requires only DNS, the vhost certificate, and the
+`APP_URL`/`NEXT_PUBLIC_APP_URL` values — no application code change.
+
+Environment files on the server:
+
+- `.env.app` — Compose interpolation (Postgres credentials, port) only.
+- `.env.web` — app/auth/LLM settings; no GitHub token.
+- `.env.worker` — GitHub/LLM/DB settings; no auth session/password hash.
+
+The demo images were built on the server for the first deployment. This is a
+temporary exception to the "build in CI" rule; move to GHCR before the next
+release and prune the build cache. The app binds `127.0.0.1:3100`; nginx owns
+80/443 and terminates TLS.
+
+The demo does **not** yet include the Pi Agent container. The Compose project has
+postgres, web, and worker only. Add the agent service with the same isolation
+rules before enabling project chat.
+
 ## 3. Isolation model
 
 ```text

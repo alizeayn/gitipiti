@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.env
+.env.*
+reports
+data
+coverage
+playwright-report
+test-results
+what-i-want.md

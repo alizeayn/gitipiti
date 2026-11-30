@@ -4,11 +4,16 @@
 |---|---|
 | Status | Proposed architecture for review |
 | Stage | Stage 0 |
-| Related | [`spec.md`](../../spec.md), [ADRs](decisions/), [background processing](background-processing.md), [LLM configuration](llm-configuration.md), [deployment](../operations/deployment.md) |
+| Related | [`spec.md`](../../spec.md), [ADRs](decisions/), [implementation status](implementation-status.md), [background processing](background-processing.md), [LLM configuration](llm-configuration.md), [deployment](../operations/deployment.md) |
 
 This document describes the intended system shape at a level that should remain
 stable across implementation stages. Details of individual modules will be added
 as they are built.
+
+> **Current implementation:** the Stage 1 demo implements a subset (custom auth,
+> raw SQL schema, `SKIP LOCKED` worker, no Pi Agent yet). See
+> [`implementation-status.md`](implementation-status.md) before assuming a
+> component below is already running.
 
 ---
 

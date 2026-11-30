@@ -1,0 +1,92 @@
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS projects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  github_id bigint UNIQUE NOT NULL,
+  full_name text NOT NULL,
+  owner text NOT NULL,
+  name text NOT NULL,
+  html_url text NOT NULL,
+  description text,
+  language text,
+  stars integer NOT NULL DEFAULT 0,
+  forks integer NOT NULL DEFAULT 0,
+  topics text[] NOT NULL DEFAULT '{}',
+  default_branch text,
+  pushed_at timestamptz,
+  trend_rank integer,
+  stars_gained integer,
+  source text NOT NULL DEFAULT 'trending',
+  discovered_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  summary_status text NOT NULL DEFAULT 'pending',
+  summary_model text,
+  summary_sections jsonb,
+  summary_generated_at timestamptz,
+  summary_error text
+);
+
+CREATE INDEX IF NOT EXISTS projects_discovered_idx
+  ON projects (discovered_at DESC, trend_rank ASC NULLS LAST);
+CREATE INDEX IF NOT EXISTS projects_status_idx ON projects (summary_status);
+CREATE INDEX IF NOT EXISTS projects_language_idx ON projects (language);
+
+CREATE TABLE IF NOT EXISTS discovery_runs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  source text NOT NULL,
+  status text NOT NULL DEFAULT 'running',
+  fetched integer NOT NULL DEFAULT 0,
+  upserted integer NOT NULL DEFAULT 0,
+  queued integer NOT NULL DEFAULT 0,
+  errors jsonb NOT NULL DEFAULT '[]'::jsonb,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS processing_tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_type text NOT NULL,
+  dedup_key text UNIQUE NOT NULL,
+  status text NOT NULL DEFAULT 'pending',
+  attempts integer NOT NULL DEFAULT 0,
+  max_attempts integer NOT NULL DEFAULT 3,
+  last_error text,
+  lease_until timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  started_at timestamptz,
+  finished_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS processing_tasks_pick_idx
+  ON processing_tasks (status, created_at)
+  WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS processing_tasks_project_idx
+  ON processing_tasks (project_id, task_type);
+
+CREATE TABLE IF NOT EXISTS feedback (
+  project_id uuid PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  value text NOT NULL CHECK (value IN ('like', 'dislike')),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS llm_calls (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid REFERENCES projects(id) ON DELETE SET NULL,
+  purpose text NOT NULL,
+  model text NOT NULL,
+  status text NOT NULL,
+  input_tokens integer,
+  output_tokens integer,
+  latency_ms integer,
+  error_category text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS llm_calls_created_idx ON llm_calls (created_at DESC);
+`;

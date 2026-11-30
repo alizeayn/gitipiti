@@ -23,7 +23,6 @@ The following will be completed as the corresponding components are built. Do
 not create empty placeholder documents without content.
 
 - `api/openapi.md` — generated API reference and error model.
-- `development/setup.md` — local setup and commands.
 - `development/testing.md` — detailed test strategy and fixtures.
 - `operations/monitoring.md` — dashboards, alerts, and runbooks.
 - `security/threat-model.md` — expanded threat model and incident response.
