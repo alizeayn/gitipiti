@@ -1,6 +1,6 @@
 {
   "name": "gitipiti",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "description": "Personal GitHub intelligence and contribution discovery workbench",
   "type": "module",
