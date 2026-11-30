@@ -2,7 +2,7 @@
  * Self-hosted Persian UI typography.
  *
  * The font binaries are provisioned separately and are intentionally not
- * committed. `unicode-range` keeps Latin text on Inter/Vazirmatn instead of
+ * committed. `unicode-range` keeps Latin text on the English face instead of
  * forcing the Persian face onto every glyph.
  *
  * Arabic/Persian block coverage:

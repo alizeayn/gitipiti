@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/inter";
-import "@fontsource-variable/vazirmatn";
 import "./fonts.css";
 import "./globals.css";
 import { existsSync } from "node:fs";

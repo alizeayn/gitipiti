@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 - Self-hosted Persian typography with `font-display: swap`, explicit weights, an
   Arabic/Persian `unicode-range`, per-locale preloading, no faux synthesis, and
-  Vazirmatn fallback.
+  system fallback.
 - Persian heading tracking reset and 1.9 prose line-height.
 
 ## [0.1.0] — 2026-11-30

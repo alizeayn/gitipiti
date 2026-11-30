@@ -23,7 +23,7 @@ mistaken for the current runtime. Update it at every stage.
 | Background | PostgreSQL `processing_tasks`, `FOR UPDATE SKIP LOCKED` worker, retries, blocked-provider state, resumable pending tasks, progressive UI polling |
 | LLM settings | Owner-only masked key display, encrypted-at-rest API key (AES-256-GCM), validation, per-purpose models (`default`, discovery, agent), provider status, test connection, reset blocked tasks |
 | UI | Dashboard, project detail, feedback (like/dislike), settings, mobile bottom navigation, responsive cards, light/dark theme, EN/FA cookie locale with explicit `dir`, logical spacing classes |
-| Persian typography | Self-hosted Persian face via `app/fonts.css`, `font-display: swap`, Arabic/Persian `unicode-range`, per-locale preload of 400/600/700, no faux synthesis, Persian heading tracking reset, Vazirmatn fallback. |
+| Persian typography | Self-hosted Persian face via `app/fonts.css`, `font-display: swap`, Arabic/Persian `unicode-range`, per-locale preload of 400/600/700, no faux synthesis, Persian heading tracking reset, system fallback. |
 | Ops | Docker Compose for web/worker/postgres, resource limits, private network, loopback port, existing nginx vhost, Let's Encrypt TLS, health endpoint, structured worker logs, usage table |
 | Tests | 10 unit tests (Trending parser, crypto, password, summary schema), HTTP smoke test (health, auth, discovery, summary, feedback, settings), typecheck/build |
 
