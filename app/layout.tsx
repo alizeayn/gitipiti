@@ -9,6 +9,7 @@ import { direction, t } from "@/lib/i18n";
 import { getLocale, getTheme } from "@/lib/server-locale";
 import { SiteHeader } from "@/components/site-header";
 import { MobileNav } from "@/components/mobile-nav";
+import { AppChrome } from "@/components/app-chrome";
 
 export const metadata: Metadata = {
   title: "Gitipiti — GitHub intelligence",
@@ -54,12 +55,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         ) : null}
       </head>
       <body>
-        <SiteHeader locale={locale} authed={authed} />
-        <main className="pb-24 md:pb-12">{children}</main>
-        {authed ? <MobileNav locale={locale} /> : null}
-        <footer className="mx-auto max-w-7xl px-4 pb-10 text-center text-xs text-[var(--muted)] md:px-6">
-          {t(locale, "demoNote")}
-        </footer>
+        <AppChrome
+          header={<SiteHeader locale={locale} authed={authed} />}
+          footer={
+            <footer className="mx-auto max-w-7xl px-4 pb-10 text-center text-xs text-[var(--muted)] md:px-6">
+              {t(locale, "demoNote")}
+            </footer>
+          }
+          mobileNav={authed ? <MobileNav locale={locale} /> : null}
+        >
+          {children}
+        </AppChrome>
       </body>
     </html>
   );

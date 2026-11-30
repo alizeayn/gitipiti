@@ -33,7 +33,9 @@ export async function GET(
     threadId: thread.id,
     messages,
     workspace: {
-      status: workspace?.status ?? "missing",
+      status: workspace?.status === "ready" && (workspace.context_version ?? 0) < 3
+        ? "missing"
+        : workspace?.status ?? "missing",
       path: workspace?.path ?? null,
       error: workspace?.error ?? null,
     },
@@ -64,7 +66,7 @@ export async function POST(
       { status: 409 },
     );
   }
-  if (workspace?.status !== "ready" || !workspace.path || (workspace.context_version ?? 0) < 2) {
+  if (workspace?.status !== "ready" || !workspace.path || (workspace.context_version ?? 0) < 3) {
     await enqueueWorkspace(project.id, project.pushedAt);
     return NextResponse.json(
       { status: "preparing", workspaceStatus: workspace?.status ?? "missing" },

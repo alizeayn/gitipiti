@@ -131,6 +131,7 @@ services:
       PI_OFFLINE: "1"
       PI_SKIP_VERSION_CHECK: "1"
       AGENT_MAX_CONCURRENCY: "2"
+      DATA_API_URL: http://web:3000
     volumes:
       - gitipiti_workspaces:/data/workspaces:ro
       - gitipiti_agent_sessions:/data/sessions

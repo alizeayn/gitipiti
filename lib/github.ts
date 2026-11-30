@@ -228,77 +228,94 @@ export type PullRequestContext = {
   htmlUrl: string;
   createdAt: string | null;
   updatedAt: string | null;
+  mergedAt: string | null;
+  closedAt: string | null;
 };
 
 export async function fetchRepoIssues(fullName: string): Promise<IssueContext[]> {
-  const url = `${GITHUB_API}/repos/${fullName}/issues?state=all&per_page=30&sort=updated`;
-  const response = await fetch(url, { headers: githubHeaders(), cache: "no-store" });
-  if (!response.ok) throw new Error(`GitHub issues returned HTTP ${response.status}`);
-  const data = (await response.json()) as Array<{
-    number: number;
-    title: string;
-    state: string;
-    user?: { login?: string } | null;
-    labels?: Array<{ name?: string }>;
-    body?: string | null;
-    comments?: number;
-    html_url: string;
-    created_at?: string | null;
-    updated_at?: string | null;
-    pull_request?: unknown;
-  }>;
-  return data
-    .filter((item) => !item.pull_request)
-    .map((item) => ({
-      number: item.number,
-      title: item.title,
-      state: item.state,
-      author: item.user?.login ?? null,
-      labels: (item.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
-      body: (item.body ?? "").slice(0, 6000),
-      comments: item.comments ?? 0,
-      htmlUrl: item.html_url,
-      createdAt: item.created_at ?? null,
-      updatedAt: item.updated_at ?? null,
-    }));
+  const collected: IssueContext[] = [];
+  for (let page = 1; page <= 5; page += 1) {
+    const url = `${GITHUB_API}/repos/${fullName}/issues?state=all&per_page=100&sort=updated&page=${page}`;
+    const response = await fetch(url, { headers: githubHeaders(), cache: "no-store" });
+    if (!response.ok) throw new Error(`GitHub issues returned HTTP ${response.status}`);
+    const data = (await response.json()) as Array<{
+      number: number;
+      title: string;
+      state: string;
+      user?: { login?: string } | null;
+      labels?: Array<{ name?: string }>;
+      body?: string | null;
+      comments?: number;
+      html_url: string;
+      created_at?: string | null;
+      updated_at?: string | null;
+      closed_at?: string | null;
+      pull_request?: unknown;
+    }>;
+    for (const item of data) {
+      if (item.pull_request) continue;
+      collected.push({
+        number: item.number,
+        title: item.title,
+        state: item.state,
+        author: item.user?.login ?? null,
+        labels: (item.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
+        body: (item.body ?? "").slice(0, 6000),
+        comments: item.comments ?? 0,
+        htmlUrl: item.html_url,
+        createdAt: item.created_at ?? null,
+        updatedAt: item.updated_at ?? null,
+      });
+    }
+    if (data.length < 100) break;
+  }
+  return collected;
 }
 
 export async function fetchRepoPullRequests(fullName: string): Promise<PullRequestContext[]> {
-  const url = `${GITHUB_API}/repos/${fullName}/pulls?state=all&per_page=20&sort=updated`;
-  const response = await fetch(url, { headers: githubHeaders(), cache: "no-store" });
-  if (!response.ok) throw new Error(`GitHub pull requests returned HTTP ${response.status}`);
-  const data = (await response.json()) as Array<{
-    number: number;
-    title: string;
-    state: string;
-    draft?: boolean;
-    merged_at?: string | null;
-    user?: { login?: string } | null;
-    labels?: Array<{ name?: string }>;
-    body?: string | null;
-    additions?: number;
-    deletions?: number;
-    changed_files?: number;
-    html_url: string;
-    created_at?: string | null;
-    updated_at?: string | null;
-  }>;
-  return data.map((item) => ({
-    number: item.number,
-    title: item.title,
-    state: item.state,
-    draft: item.draft ?? false,
-    merged: Boolean(item.merged_at),
-    author: item.user?.login ?? null,
-    labels: (item.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
-    body: (item.body ?? "").slice(0, 6000),
-    additions: item.additions ?? 0,
-    deletions: item.deletions ?? 0,
-    changedFiles: item.changed_files ?? 0,
-    htmlUrl: item.html_url,
-    createdAt: item.created_at ?? null,
-    updatedAt: item.updated_at ?? null,
-  }));
+  const collected: PullRequestContext[] = [];
+  for (let page = 1; page <= 5; page += 1) {
+    const url = `${GITHUB_API}/repos/${fullName}/pulls?state=all&per_page=100&sort=updated&page=${page}`;
+    const response = await fetch(url, { headers: githubHeaders(), cache: "no-store" });
+    if (!response.ok) throw new Error(`GitHub pull requests returned HTTP ${response.status}`);
+    const data = (await response.json()) as Array<{
+      number: number;
+      title: string;
+      state: string;
+      draft?: boolean;
+      merged_at?: string | null;
+      closed_at?: string | null;
+      user?: { login?: string } | null;
+      labels?: Array<{ name?: string }>;
+      body?: string | null;
+      additions?: number;
+      deletions?: number;
+      changed_files?: number;
+      html_url: string;
+      created_at?: string | null;
+      updated_at?: string | null;
+    }>;
+    collected.push(...data.map((item) => ({
+      number: item.number,
+      title: item.title,
+      state: item.state,
+      draft: item.draft ?? false,
+      merged: Boolean(item.merged_at),
+      author: item.user?.login ?? null,
+      labels: (item.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
+      body: (item.body ?? "").slice(0, 6000),
+      additions: item.additions ?? 0,
+      deletions: item.deletions ?? 0,
+      changedFiles: item.changed_files ?? 0,
+      htmlUrl: item.html_url,
+      createdAt: item.created_at ?? null,
+      updatedAt: item.updated_at ?? null,
+      mergedAt: item.merged_at ?? null,
+      closedAt: item.closed_at ?? null,
+    })));
+    if (data.length < 100) break;
+  }
+  return collected;
 }
 
 export async function fetchRepoReleases(fullName: string): Promise<Array<{

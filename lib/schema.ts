@@ -90,6 +90,59 @@ CREATE TABLE IF NOT EXISTS llm_calls (
 
 CREATE INDEX IF NOT EXISTS llm_calls_created_idx ON llm_calls (created_at DESC);
 
+
+CREATE TABLE IF NOT EXISTS issues (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  number integer NOT NULL,
+  title text NOT NULL,
+  state text NOT NULL,
+  author text,
+  labels jsonb NOT NULL DEFAULT '[]'::jsonb,
+  body text NOT NULL DEFAULT '',
+  comments_count integer NOT NULL DEFAULT 0,
+  created_at_gh timestamptz,
+  updated_at_gh timestamptz,
+  closed_at_gh timestamptz,
+  html_url text NOT NULL,
+  synced_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (project_id, number)
+);
+CREATE INDEX IF NOT EXISTS issues_project_state_idx ON issues (project_id, state, updated_at_gh DESC);
+
+CREATE TABLE IF NOT EXISTS pull_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  number integer NOT NULL,
+  title text NOT NULL,
+  state text NOT NULL,
+  draft boolean NOT NULL DEFAULT false,
+  merged boolean NOT NULL DEFAULT false,
+  author text,
+  labels jsonb NOT NULL DEFAULT '[]'::jsonb,
+  body text NOT NULL DEFAULT '',
+  additions integer NOT NULL DEFAULT 0,
+  deletions integer NOT NULL DEFAULT 0,
+  changed_files integer NOT NULL DEFAULT 0,
+  review_decision text,
+  created_at_gh timestamptz,
+  updated_at_gh timestamptz,
+  merged_at_gh timestamptz,
+  closed_at_gh timestamptz,
+  html_url text NOT NULL,
+  synced_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (project_id, number)
+);
+CREATE INDEX IF NOT EXISTS pulls_project_state_idx ON pull_requests (project_id, state, merged, updated_at_gh DESC);
+
+CREATE TABLE IF NOT EXISTS repository_sync (
+  project_id uuid PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  issues_synced_at timestamptz,
+  pulls_synced_at timestamptz,
+  error text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS project_workspaces (
   project_id uuid PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
   status text NOT NULL DEFAULT 'missing',

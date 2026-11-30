@@ -11,7 +11,7 @@ actually matter.
 
 ## Status
 
-**Stage 2 — Isolated Pi Agent and code-grounded project chat (demo live).**
+**Stage 3 — First-class chat and synchronized repository activity (demo live).**
 The app now includes:
 - single-owner authentication;
 - GitHub Trending discovery with a Search API fallback;
@@ -19,10 +19,16 @@ The app now includes:
   MiMo V2.6 Flash;
 - project detail pages, feedback, mobile-first layout, light/dark themes;
 - owner-managed LLM API key and per-purpose model settings (encrypted at rest);
-- a durable background worker for summaries and repository snapshots;
-- a dedicated, isolated Pi Agent service with read-only workspace and issue/PR
-  tools, project-scoped chat sessions, streaming answers, path:line citations,
-  compact progress milestones, and a full-screen chat mode.
+- a durable background worker for summaries, repository snapshots, and
+  issue/pull-request synchronization into PostgreSQL;
+- a dedicated `/chat` section with a searchable project switcher and an
+  immersive `/chat/[id]` conversation;
+- an isolated Pi Agent service with read-only workspace tools and authenticated
+  access to the synchronized issue/PR data layer, project-scoped sessions,
+  streaming answers, path:line citations, and compact progress milestones;
+- a quiet, ChatGPT-like conversation surface with scroll anchoring, a jump-to-
+  latest control, sanitized Markdown, language-labeled code blocks, and
+  responsive tables.
 
 Still incomplete: Explore topics, star-velocity snapshots, personalized ranking,
 Drizzle migrations, pg-boss, Better Auth, PWA offline support, and the full
@@ -59,16 +65,16 @@ recorded in this public repository.
 
 | Layer | Choice | Status |
 |---|---|---|
-| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 | Proposed |
-| Backend | Next.js route handlers + TypeScript domain packages + worker service | Proposed |
-| Database | PostgreSQL 18, Drizzle ORM, pg-boss job queue | Proposed |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 | Implemented demo |
+| Backend | Next.js route handlers + TypeScript domain packages + worker service | Implemented demo |
+| Database | PostgreSQL 18 now; Drizzle ORM + pg-boss planned | Partial |
 | Agent runtime | Project-owned, container-isolated Pi Agent (pinned npm package) | Implemented demo |
 | LLM | OpenCode Go; default model MiMo V2.6 Flash (`mimo-v2.6-flash`) | Implemented demo |
 | Agent | Pi Agent in a dedicated container, read-only workspace tools, thinking level `medium` | Implemented |
 | Auth | Single-owner password/session now; Better Auth planned | Implemented demo |
-| Deployment | Docker Compose on the shared test server, isolated network/volumes, resource limits, existing nginx | Proposed |
+| Deployment | Docker Compose on the shared test server, isolated network/volumes, resource limits, existing nginx | Implemented demo |
 | PWA | Serwist + Next.js manifest | Proposed |
-| Testing | Vitest, Testcontainers, Playwright, MSW, agent eval suite | Proposed |
+| Testing | Vitest + HTTP/smoke-chat now; Testcontainers, Playwright, MSW, agent evals planned | Partial |
 
 All proposed decisions, alternatives, and open questions are recorded in
 [`spec.md`](spec.md) and the [architecture decision records](docs/architecture/decisions/).
@@ -115,17 +121,17 @@ See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
 
 ## Development
 
-Development setup will be added in Stage 1, together with the monorepo
-scaffold, Docker Compose environment, database migrations, authentication,
-i18n shell, CI, and the first end-to-end tests. Do not assume a local `pi`
-installation is part of this project: the application runs its own pinned Pi
-Agent inside its own container.
+See [`docs/development/setup.md`](docs/development/setup.md) for local
+PostgreSQL, environment files, the web/worker/agent processes, and tests. Do not
+assume a local `pi` installation is part of this project: the application runs
+its own pinned Pi Agent inside its own container.
 
 ## Contributing and security
 
-Contribution guidelines, the code of conduct, the security policy, and the
-license will be finalized in Stage 1. Until then, do not publish credentials,
-repository contents from private sources, or generated reports.
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request. Never
+publish credentials, repository contents from private sources, or generated
+reports. The project license and a public security policy must be finalized
+before the repository is made public.
 
 ## License
 

@@ -47,10 +47,9 @@ Implications:
 
 ---
 
-## 2.1 Current Stage 1 demo deployment
+## 2.1 Current Stage 3 demo deployment
 
-The first demo was deployed to the shared test server as a dedicated Compose
-project. The temporary hostname is intentionally not recorded in this public
+The demo is deployed to the shared test server as a dedicated Compose project. The temporary hostname is intentionally not recorded in this public
 document; it is supplied through environment variables and an nginx vhost on the
 host. Replacing the domain requires only DNS, the vhost certificate, and the
 `APP_URL`/`NEXT_PUBLIC_APP_URL` values — no application code change.
@@ -62,15 +61,22 @@ Environment files on the server:
 - `.env.worker` — GitHub/LLM/DB settings + workspace paths; no auth session/password hash.
 - `.env.agent` — internal API token only. No DB, GitHub, or host credentials.
 
+The agent also receives `DATA_API_URL=http://web:3000` from `compose.yaml` for
+the authenticated, read-only issue/PR data API. It never receives
+`DATABASE_URL` or `GITHUB_TOKEN`.
+
 The demo images were built on the server for the first deployment. This is a
 temporary exception to the "build in CI" rule; move to GHCR before the next
 release and prune the build cache. The app binds `127.0.0.1:3100`; nginx owns
 80/443 and terminates TLS.
 
-The Stage 2 demo adds an isolated `agent` service and a one-shot `runtime-init`
-service that fixes ownership of the workspace/session/agent volumes. The agent
-has no database/GitHub/host credentials; the worker prepares read-only repository
-snapshots into the shared workspace volume.
+The Stage 3 demo adds the first-class `/chat` routes and synchronizes issues and
+pull requests into PostgreSQL during workspace preparation. The isolated `agent`
+service and one-shot `runtime-init` service (which fixes ownership of the
+workspace/session/agent volumes) remain. The agent has no database/GitHub/host
+credentials; the worker prepares read-only repository snapshots into the shared
+workspace volume, and the agent reads activity data only through the internal
+authenticated API.
 
 ## 3. Isolation model
 

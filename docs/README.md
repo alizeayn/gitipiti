@@ -11,8 +11,10 @@ live outside this directory in `reports/` and are intentionally not published.
 | [`../spec.md`](../spec.md) | Living product and technical specification. |
 | [`../AGENT.md`](../AGENT.md) | Engineering standards, workflow, and non-negotiables. |
 | [`architecture/overview.md`](architecture/overview.md) | System context, components, boundaries, data flows. |
+| [`architecture/agent-chat.md`](architecture/agent-chat.md) | Chat routes, isolated agent, activity data API, persistence, and UI behavior. |
+| [`architecture/implementation-status.md`](architecture/implementation-status.md) | Implemented-vs-target status and verified behavior. |
 | [`architecture/decisions/`](architecture/decisions/) | Architecture Decision Records (ADRs). |
-| [`database/schema-draft.md`](database/schema-draft.md) | Draft data model, entities, indexes, retention. |
+| [`database/schema-draft.md`](database/schema-draft.md) | Draft data model plus the implemented issue/PR activity tables. |
 | [`i18n/rtl-guidelines.md`](i18n/rtl-guidelines.md) | Locale, RTL, bidi, typography, and testing rules. |
 | [`ui/mobile-ux.md`](ui/mobile-ux.md) | Mobile-first UX, chat, Settings, and responsive rules. |
 | [`operations/deployment.md`](operations/deployment.md) | Local and shared-server deployment, isolation, monitoring. |

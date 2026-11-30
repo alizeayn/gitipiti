@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 1 demo; evolving |
+| Status | Stage 3 demo; evolving |
 | Related | [`AGENT.md`](../../AGENT.md), [`spec.md`](../../spec.md), [`deployment.md`](../operations/deployment.md) |
 
 This document describes the currently implemented demo, not only the target
@@ -43,7 +43,14 @@ LLM_DEFAULT_MODEL=mimo-v2.6-flash
 LLM_DISCOVERY_MODEL=mimo-v2.6-flash
 LLM_AGENT_MODEL=mimo-v2.6-flash
 LLM_AGENT_THINKING_LEVEL=medium
+AGENT_INTERNAL_URL=http://localhost:8081
+AGENT_INTERNAL_TOKEN=<random internal token>
+DATA_API_URL=http://localhost:3000
 ```
+
+The web app and the local agent share `AGENT_INTERNAL_TOKEN`. The agent uses
+`DATA_API_URL` only to read synchronized issues/PRs through the authenticated
+internal API; it never receives a database URL or GitHub token.
 
 Generate the owner password hash:
 
@@ -94,8 +101,8 @@ be replaced by reviewed Drizzle migrations.
 
 ```bash
 pnpm dev        # Next.js on http://localhost:3000
-pnpm worker     # background summary + workspace preparation worker
-pnpm agent      # isolated Pi Agent service on :8080
+pnpm worker     # summary, workspace preparation, and activity-sync worker
+pnpm agent      # isolated Pi Agent service on :8080 (or AGENT_PORT)
 ```
 
 Open `/login` and use the password whose hash is in `AUTH_PASSWORD_HASH`.
@@ -108,10 +115,13 @@ curl -X POST http://localhost:3000/api/discovery \
 
 The worker processes one summary or workspace task at a time (`mimo-v2.6-flash`,
 bilingual English/Persian). The UI polls and fills in summaries progressively.
-When you open a project chat for the first time, the worker prepares a shallow
-public clone and exports a sanitized source snapshot for the agent. The agent
-uses only read-only workspace tools and streams its answer with path:line
-citations.
+Open `/chat` for the chat landing page, or `/chat/<project-id>` for a project
+conversation. When a project chat is opened for the first time, the worker
+prepares a shallow public clone, exports a sanitized source snapshot, and syncs
+the repository's issues and pull requests into PostgreSQL. The agent uses
+read-only workspace tools and the authenticated activity data API; it streams
+its answer with path:line citations. Workspaces prepared before context version
+3 are re-prepared once.
 
 ---
 
@@ -138,7 +148,10 @@ Unit tests cover:
 - owner password verification;
 - bilingual summary schema validation;
 - chat citation extraction and system-prompt rules;
-- workspace tools, including path-traversal rejection.
+- workspace tools, including path-traversal rejection and preference for the
+  authenticated internal issue data API;
+- Markdown rendering of language-labeled code, GFM tables, RTL direction, and
+  raw-HTML sanitization.
 
 Playwright E2E/visual tests and a formal agent evaluation harness are still to be
 added.
@@ -161,31 +174,33 @@ None of these files are committed. `.env.example` documents the keys.
 ## 7. Docker
 
 ```bash
-docker compose --env-file .env.app build web worker
+docker compose --env-file .env.app build web worker agent
 docker compose --env-file .env.app up -d postgres
-docker compose --env-file .env.app up -d web worker
+docker compose --env-file .env.app up -d web worker agent
 ```
 
 The `web` service binds `127.0.0.1:${WEB_PORT}:3000`; the host reverse proxy
-provides TLS. Postgres and worker are not published. Resource limits are defined
-in [`compose.yaml`](../../compose.yaml).
+provides TLS. Postgres, worker, and agent are not published. Resource limits are
+defined in [`compose.yaml`](../../compose.yaml). The agent receives
+`DATA_API_URL=http://web:3000` and must never receive `DATABASE_URL` or
+`GITHUB_TOKEN`.
 
 ---
 
 ## 8. Current implementation deviations
 
-These are intentional for the Stage 1 demo and are tracked in the report:
+These are intentional for the current demo and are tracked in the report:
 
 | Area | Demo | Target |
 |---|---|---|
 | Auth | Single-owner password, signed HttpOnly cookie, scrypt hash | Better Auth with DB sessions, optional GitHub OAuth |
 | ORM/migrations | Raw SQL schema created idempotently at startup | Drizzle schema + reviewed migrations |
 | Queue | `processing_tasks` + `FOR UPDATE SKIP LOCKED` worker | pg-boss execution + durable task projection |
-| Pi Agent | Not wired yet; summaries use README/metadata via OpenCode | Isolated Pi container with code-grounded chat |
+| Pi Agent | Isolated container with read-only workspace tools and an authenticated activity data API | Per-project ephemeral sandboxes for private/multi-user use |
 | Discovery sources | GitHub Trending + Search fallback | Trending + Explore + Search with full snapshots |
 | i18n | Cookie-based EN/FA with explicit direction | next-intl routing, catalogs, full test suite |
 | PWA | Manifest/icon only | Serwist service worker, offline shell |
-| Tests | Unit + HTTP smoke | Full integration/E2E/visual/agent evals |
+| Tests | 25 unit tests + HTTP smoke + smoke-chat | Integration/E2E/visual/agent evals |
 
 Do not treat the demo shortcuts as the final architecture; the target remains
 [`spec.md`](../../spec.md).

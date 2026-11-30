@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { GitBranch, Settings2, Sparkles } from "lucide-react";
+import { GitBranch, MessageSquare, Settings2, Sparkles } from "lucide-react";
 import type { Locale } from "@/lib/types";
 import { t } from "@/lib/i18n";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -25,6 +25,10 @@ export function SiteHeader({ locale, authed }: { locale: Locale; authed: boolean
             <Link href="/" className="nav-link">
               <Sparkles size={15} />
               {t(locale, "today")}
+            </Link>
+            <Link href="/chat" className="nav-link">
+              <MessageSquare size={15} />
+              {t(locale, "chat")}
             </Link>
             <Link href="/settings" className="nav-link">
               <Settings2 size={15} />

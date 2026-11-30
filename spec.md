@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document status | Draft v0.4 — Stage 2 demo implementation |
-| Project stage | Stage 2 — isolated Pi Agent and code-grounded chat |
+| Document status | Draft v0.6 — Stage 3 demo implementation |
+| Project stage | Stage 3 — first-class chat and synchronized repository activity |
 | Last updated | 2026-11-30 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
@@ -3034,7 +3034,7 @@ change.
 
 ---
 
-## 31. Appendix D — Stage 1/2 demo implementation notes
+## 31. Appendix D — Stage 1/2/3 demo implementation notes
 
 The first demo implements a deliberately thin vertical slice. See
 [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md)
@@ -3096,6 +3096,27 @@ be replaced without application changes.
 - Smoke-chat test covering workspace preparation, streamed answer, citations,
   and persistence.
 
+### Chat-first-class demo additions (current)
+
+- First-class chat navigation: a bottom-nav Chat tab, `/chat` landing page with a
+  searchable project switcher, and an immersive `/chat/[id]` conversation; the
+  project page links into the same conversation instead of embedding a panel.
+- Worker synchronization of issues and pull requests into PostgreSQL
+  (`issues`, `pull_requests`, `repository_sync`) with five pages of 100 items per
+  type, merged/closed timestamps, and a recorded sync time.
+- Authenticated internal data API for the isolated agent; issue/PR tools prefer
+  the synchronized data and fall back to the prepared context snapshot only when
+  the data service is unavailable.
+- Workspace context version 3, which forces a one-time re-preparation and
+  activity synchronization for existing projects.
+- Conversation rendering: sanitized GitHub-flavored Markdown, language-labeled
+  and highlighted code blocks with copy, horizontal-scroll tables, bidi-isolated
+  inline code/links, per-message direction, and latest-200 message loading.
+- Scroll anchoring that respects a reader who has scrolled up, plus an explicit
+  jump-to-latest control; compact composer and no decorative avatars or
+  disclaimers in the conversation.
+- Tests for the internal data API preference and Markdown code/table rendering.
+
 ---
 
 ## 32. Change log
@@ -3107,3 +3128,4 @@ be replaced without application changes.
 | 2026-11-30 | 0.3 | Stage 1 demo implementation notes, actual-vs-target status, and deliberate shortcuts. |
 | 2026-11-30 | 0.4 | Stage 2 isolated agent, workspace preparation, project chat, citations, and deployment updates. |
 | 2026-11-30 | 0.5 | Full-screen chat, progress milestones, issue/PR context tools, abort/persistence hardening, and language fixes. |
+| 2026-11-30 | 0.6 | First-class chat routes, synchronized issue/PR data layer, authenticated agent data API, Markdown/code/table rendering, and scroll reliability. |

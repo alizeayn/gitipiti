@@ -32,11 +32,12 @@ const project: Project = {
 describe("chat helpers", () => {
   it("extracts unique path:line citations", () => {
     const result = extractCitations(
-      "See `README.md:7` and src/core.ts:42, then README.md:7 again. Also https://example.com/x.ts:99",
+      "See `README.md:7` and src/core.ts:42, then README.md:7 again. Also https://example.com/x.ts:99. From CHANGELOG.md:411: fixed.",
     );
     expect(result).toEqual([
       { path: "README.md", line: 7 },
       { path: "src/core.ts", line: 42 },
+      { path: "CHANGELOG.md", line: 411 },
     ]);
   });
 

@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createWorkspaceTools } from "../agent/tools";
@@ -72,6 +74,79 @@ describe("workspace tools", () => {
     const detailText = detail.content[0].type === "text" ? detail.content[0].text : "";
     expect(detailText).toContain("https://github.com/acme/demo/issues/7");
     expect(detailText).toContain("camera finding disappears");
+  });
+
+  it("prefers synchronized issue data from the internal data API", async () => {
+    let authorization = "";
+    let requestedUrl = "";
+    const server = createServer((request, response) => {
+      authorization = request.headers.authorization ?? "";
+      requestedUrl = request.url ?? "";
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        issues: [{
+          number: 2450,
+          title: "Live issue from the synchronized layer",
+          state: "open",
+          author: "maintainer",
+          labels: ["bug"],
+          body: "Live data",
+          commentsCount: 3,
+          htmlUrl: "https://github.com/acme/demo/issues/2450",
+          updatedAt: "2026-11-30T00:00:00Z",
+        }],
+        counts: { open: 38, closed: 36, total: 74 },
+        syncedAt: "2026-11-30T08:47:07.333Z",
+      }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address() as AddressInfo;
+      const tools = createWorkspaceTools(root, {
+        projectId: "project-1",
+        dataUrl: `http://127.0.0.1:${address.port}`,
+        token: "test-internal-token",
+      });
+      const list = tools.find((item) => item.name === "list_issues");
+      if (!list) throw new Error("missing list_issues tool");
+      const result = await list.execute("call", { state: "open" }, undefined, undefined, {} as never);
+      const text = result.content[0].type === "text" ? result.content[0].text : "";
+      expect(requestedUrl).toBe("/api/internal/repos/project-1/issues?state=open&limit=30");
+      expect(authorization).toBe("Bearer test-internal-token");
+      expect(text).toContain("Counts: 38 open, 36 closed (74 total)");
+      expect(text).toContain("#2450 [open] Live issue from the synchronized layer — bug — 3 comments");
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
+  it("falls back to context when the data API has no successful sync", async () => {
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        issues: [],
+        counts: { open: 0, closed: 0, total: 0 },
+        syncedAt: null,
+        error: "issues: GitHub returned HTTP 502",
+      }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address() as AddressInfo;
+      const tools = createWorkspaceTools(root, {
+        projectId: "project-1",
+        dataUrl: `http://127.0.0.1:${address.port}`,
+        token: "test-internal-token",
+      });
+      const list = tools.find((item) => item.name === "list_issues");
+      if (!list) throw new Error("missing list_issues tool");
+      const result = await list.execute("call", { state: "open" }, undefined, undefined, {} as never);
+      const text = result.content[0].type === "text" ? result.content[0].text : "";
+      expect(text).toContain("#7 [open] Camera finding is missing under load");
+      expect(text).not.toContain("Counts: 0 open");
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
   });
 
   it("rejects path traversal outside the workspace", async () => {

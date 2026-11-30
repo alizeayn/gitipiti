@@ -43,7 +43,8 @@ type IssueRecord = {
   author: string | null;
   labels: string[];
   body: string;
-  comments: number;
+  comments?: number;
+  commentsCount?: number;
   htmlUrl: string;
   updatedAt: string | null;
 };
@@ -86,7 +87,13 @@ async function walk(root: string, callback: (file: string, relative: string) => 
   return visit(root);
 }
 
-export function createWorkspaceTools(workspacePath: string) {
+export type WorkspaceDataOptions = {
+  projectId?: string;
+  dataUrl?: string;
+  token?: string;
+};
+
+export function createWorkspaceTools(workspacePath: string, data: WorkspaceDataOptions = {}) {
   let root = workspacePath;
 
   const init = (async () => {
@@ -95,6 +102,24 @@ export function createWorkspaceTools(workspacePath: string) {
     if (!info.isDirectory()) throw new Error("Workspace is not a directory");
     root = real;
   })();
+
+  async function dataRequest<T>(path: string): Promise<T | null> {
+    if (!data.projectId || !data.dataUrl || !data.token) return null;
+    try {
+      const response = await fetch(`${data.dataUrl.replace(/\/$/, "")}/api/internal/repos/${data.projectId}${path}`, {
+        headers: { Authorization: `Bearer ${data.token}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) {
+        console.log(JSON.stringify({ service: "agent", event: "data.request_failed", path, status: response.status }));
+        return null;
+      }
+      return (await response.json()) as T;
+    } catch (error) {
+      console.log(JSON.stringify({ service: "agent", event: "data.request_error", path, error: error instanceof Error ? error.message : String(error) }));
+      return null;
+    }
+  }
 
   const readFileTool = defineTool({
     name: "read_file",
@@ -204,16 +229,25 @@ export function createWorkspaceTools(workspacePath: string) {
   const listIssuesTool = defineTool({
     name: "list_issues",
     label: "List issues",
-    description: "List issues from the repository context snapshot, including state, labels, author, comment count, and URL. Use this for issue overview questions.",
+    description: "List issues from the synchronized repository data layer, including state, labels, author, comment count, and URL. Use this for issue overview questions.",
     parameters: Type.Object({
       state: Type.Optional(Type.String({ description: "open, closed, or all" })),
-      limit: Type.Optional(Type.Number({ description: "Maximum issues, capped at 30" })),
+      limit: Type.Optional(Type.Number({ description: "Maximum issues, capped at 50" })),
     }),
     execute: async (_id, params, _signal) => {
       await init;
-      const records = await readContext<IssueRecord[]>(root, "issues.json");
       const state = (params.state ?? "open").toLowerCase();
-      const limit = Math.min(params.limit ?? 20, 30);
+      const limit = Math.min(params.limit ?? 30, 50);
+      const live = await dataRequest<{ issues: IssueRecord[]; counts: { open: number; closed: number; total: number }; syncedAt: string | null; error: string | null }>(`/issues?state=${encodeURIComponent(state)}&limit=${limit}`);
+      if (live && (live.syncedAt || live.issues.length)) {
+        const warning = live.error ? ` Sync warning: ${live.error}.` : !live.syncedAt ? " No successful sync timestamp is recorded; data may be incomplete." : "";
+        const text = `${live.issues.length
+          ? `Counts: ${live.counts.open} open, ${live.counts.closed} closed (${live.counts.total} total)${live.syncedAt ? `, synced ${live.syncedAt}` : ""}.\n` +
+            live.issues.map((item) => `#${item.number} [${item.state}] ${item.title}${item.labels.length ? ` — ${item.labels.join(", ")}` : ""}${(item.commentsCount ?? item.comments) ? ` — ${item.commentsCount ?? item.comments} comments` : ""} — ${item.htmlUrl}`).join("\n")
+          : `No ${state} issues in the synchronized data layer.`}${warning}`;
+        return { content: [{ type: "text", text }], details: {} };
+      }
+      const records = await readContext<IssueRecord[]>(root, "issues.json");
       const filtered = records.filter((item) => state === "all" || item.state === state).slice(0, limit);
       const text = filtered.length
         ? filtered.map((item) => `#${item.number} [${item.state}] ${item.title}${item.labels.length ? ` — ${item.labels.join(", ")}` : ""}${item.comments ? ` — ${item.comments} comments` : ""} — ${item.htmlUrl}`).join("\n")
@@ -225,15 +259,15 @@ export function createWorkspaceTools(workspacePath: string) {
   const getIssueTool = defineTool({
     name: "get_issue",
     label: "Get issue",
-    description: "Read one issue from the repository context snapshot: title, body, state, labels, author, comment count, and URL.",
+    description: "Read one issue from the synchronized repository data layer: title, body, state, labels, author, comment count, and URL.",
     parameters: Type.Object({ number: Type.Number({ description: "Issue number" }) }),
     execute: async (_id, params, _signal) => {
       await init;
-      const records = await readContext<IssueRecord[]>(root, "issues.json");
-      const issue = records.find((item) => item.number === params.number);
-      if (!issue) throw new Error(`Issue #${params.number} is not in the context snapshot`);
+      const live = await dataRequest<{ issue: IssueRecord }>(`/issues/${params.number}`);
+      const issue = live?.issue ?? (await readContext<IssueRecord[]>(root, "issues.json")).find((item) => item.number === params.number);
+      if (!issue) throw new Error(`Issue #${params.number} was not found`);
       return {
-        content: [{ type: "text", text: `Issue #${issue.number}: ${issue.title}\nState: ${issue.state}\nAuthor: ${issue.author ?? "unknown"}\nLabels: ${issue.labels.join(", ") || "none"}\nComments: ${issue.comments}\nURL: ${issue.htmlUrl}\n\n${issue.body || "(no body)"}` }],
+        content: [{ type: "text", text: `Issue #${issue.number}: ${issue.title}\nState: ${issue.state}\nAuthor: ${issue.author ?? "unknown"}\nLabels: ${issue.labels.join(", ") || "none"}\nComments: ${issue.commentsCount ?? issue.comments ?? 0}\nURL: ${issue.htmlUrl}\n\n${issue.body || "(no body)"}` }],
         details: {},
       };
     },
@@ -242,19 +276,28 @@ export function createWorkspaceTools(workspacePath: string) {
   const listPullsTool = defineTool({
     name: "list_pull_requests",
     label: "List pull requests",
-    description: "List pull requests from the repository context snapshot, including state, draft/merged status, size, and URL.",
+    description: "List pull requests from the synchronized repository data layer, including open/merged/closed state and URL. Do not infer file-change size from this list.",
     parameters: Type.Object({
-      state: Type.Optional(Type.String({ description: "open, closed, or all" })),
-      limit: Type.Optional(Type.Number({ description: "Maximum pull requests, capped at 20" })),
+      state: Type.Optional(Type.String({ description: "open, merged, closed, or all" })),
+      limit: Type.Optional(Type.Number({ description: "Maximum pull requests, capped at 50" })),
     }),
     execute: async (_id, params, _signal) => {
       await init;
+      const state = (params.state ?? "all").toLowerCase();
+      const limit = Math.min(params.limit ?? 25, 50);
+      const live = await dataRequest<{ pulls: PullRecord[]; counts: { open: number; merged: number; closedUnmerged: number; total: number }; syncedAt: string | null; error: string | null }>(`/pulls?state=${encodeURIComponent(state)}&limit=${limit}`);
+      if (live && (live.syncedAt || live.pulls.length)) {
+        const warning = live.error ? ` Sync warning: ${live.error}.` : !live.syncedAt ? " No successful sync timestamp is recorded; data may be incomplete." : "";
+        const text = `${live.pulls.length
+          ? `Counts: ${live.counts.open} open, ${live.counts.merged} merged, ${live.counts.closedUnmerged} closed without merge (${live.counts.total} total)${live.syncedAt ? `, synced ${live.syncedAt}` : ""}.\n` +
+            live.pulls.map((item) => `#${item.number} [${item.state}${item.draft ? ", draft" : ""}${item.merged ? ", merged" : ""}] ${item.title}${item.author ? ` — ${item.author}` : ""} — ${item.htmlUrl}`).join("\n")
+          : `No ${state} pull requests in the synchronized data layer.`}${warning}`;
+        return { content: [{ type: "text", text }], details: {} };
+      }
       const records = await readContext<PullRecord[]>(root, "pull_requests.json");
-      const state = (params.state ?? "open").toLowerCase();
-      const limit = Math.min(params.limit ?? 15, 20);
-      const filtered = records.filter((item) => state === "all" || item.state === state).slice(0, limit);
+      const filtered = records.filter((item) => state === "all" || (state === "merged" ? item.merged : state === "closed" ? item.state === "closed" && !item.merged : item.state === state)).slice(0, limit);
       const text = filtered.length
-        ? filtered.map((item) => `#${item.number} [${item.state}${item.draft ? ", draft" : ""}${item.merged ? ", merged" : ""}] ${item.title} — +${item.additions}/-${item.deletions} in ${item.changedFiles} files — ${item.htmlUrl}`).join("\n")
+        ? filtered.map((item) => `#${item.number} [${item.state}${item.draft ? ", draft" : ""}${item.merged ? ", merged" : ""}] ${item.title}${item.author ? ` — ${item.author}` : ""} — ${item.htmlUrl}`).join("\n")
         : `No ${state} pull requests in the repository context snapshot.`;
       return { content: [{ type: "text", text }], details: {} };
     },
@@ -263,15 +306,15 @@ export function createWorkspaceTools(workspacePath: string) {
   const getPullTool = defineTool({
     name: "get_pull_request",
     label: "Get pull request",
-    description: "Read one pull request from the repository context snapshot: title, body, state, size, author, and URL.",
+    description: "Read one pull request from the synchronized repository data layer: title, body, state, author, and URL.",
     parameters: Type.Object({ number: Type.Number({ description: "Pull request number" }) }),
     execute: async (_id, params, _signal) => {
       await init;
-      const records = await readContext<PullRecord[]>(root, "pull_requests.json");
-      const pull = records.find((item) => item.number === params.number);
-      if (!pull) throw new Error(`Pull request #${params.number} is not in the context snapshot`);
+      const live = await dataRequest<{ pull: PullRecord }>(`/pulls/${params.number}`);
+      const pull = live?.pull ?? (await readContext<PullRecord[]>(root, "pull_requests.json")).find((item) => item.number === params.number);
+      if (!pull) throw new Error(`Pull request #${params.number} was not found`);
       return {
-        content: [{ type: "text", text: `Pull request #${pull.number}: ${pull.title}\nState: ${pull.state}${pull.draft ? " (draft)" : ""}${pull.merged ? " (merged)" : ""}\nAuthor: ${pull.author ?? "unknown"}\nSize: +${pull.additions}/-${pull.deletions} in ${pull.changedFiles} files\nURL: ${pull.htmlUrl}\n\n${pull.body || "(no body)"}` }],
+        content: [{ type: "text", text: `Pull request #${pull.number}: ${pull.title}\nState: ${pull.state}${pull.draft ? " (draft)" : ""}${pull.merged ? " (merged)" : ""}\nAuthor: ${pull.author ?? "unknown"}\nURL: ${pull.htmlUrl}\n\n${pull.body || "(no body)"}` }],
         details: {},
       };
     },

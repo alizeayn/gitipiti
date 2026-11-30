@@ -2,18 +2,20 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed architecture for review |
-| Stage | Stage 0 |
+| Status | Implemented subset; target architecture for review |
+| Stage | Stage 3 |
 | Related | [`spec.md`](../../spec.md), [ADRs](decisions/), [implementation status](implementation-status.md), [background processing](background-processing.md), [LLM configuration](llm-configuration.md), [deployment](../operations/deployment.md) |
 
 This document describes the intended system shape at a level that should remain
 stable across implementation stages. Details of individual modules will be added
 as they are built.
 
-> **Current implementation:** the Stage 1 demo implements a subset (custom auth,
-> raw SQL schema, `SKIP LOCKED` worker, no Pi Agent yet). See
+> **Current implementation:** the Stage 3 demo implements a working subset
+> (custom auth, raw SQL schema, `SKIP LOCKED` worker, isolated Pi Agent,
+> synchronized issue/PR activity). See
 > [`implementation-status.md`](implementation-status.md) before assuming a
-> component below is already running.
+> component below is already running; the diagram shows the target shape, with
+> the current queue and data API noted in the text.
 
 ---
 
@@ -32,13 +34,14 @@ flowchart LR
     N --> W[Web<br/>Next.js UI + API/BFF]
     W --> DB[(PostgreSQL)]
     W -->|SSE / internal HTTP| A[Agent service<br/>isolated Pi]
-    W -->|enqueue| Q[(pg-boss<br/>in PostgreSQL)]
+    W -->|enqueue| Q[(processing_tasks<br/>initial queue)]
     Q --> K[Worker<br/>discovery, sync, summaries]
     K --> DB
     K -->|GitHub API / Trending HTML| G[GitHub]
     K -->|LLM calls| L[OpenCode Go]
     K -->|read/write| F[(Project data volume)]
     A -->|read-only sanitized workspace| F
+    A -->|authenticated activity data API| W
     A -->|LLM calls| L
     A -.->|no DB / no GitHub token| DB
 ```
@@ -56,7 +59,8 @@ trusted component and must not hold database, GitHub, SSH, or host credentials.
 - The web app handles UI, auth, API/BFF, and streaming.
 - The worker handles all long-running and scheduled work.
 - The agent service runs the project-owned Pi runtime in a restricted container.
-- PostgreSQL is both the system of record and the job queue (`pg-boss`).
+- PostgreSQL is the system of record. The current demo queue is
+  `processing_tasks` with `FOR UPDATE SKIP LOCKED`; pg-boss remains the target.
 - Filesystem storage holds repositories, sanitized workspaces, and code maps.
 - No Redis in v1; no microservices; no Kubernetes.
 

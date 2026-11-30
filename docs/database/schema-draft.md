@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft for review; not a migration |
-| Stage | Stage 0 |
+| Status | Draft target + implemented Stage 3 subset; not a migration |
+| Stage | Stage 3 |
 | Database | PostgreSQL 18 |
 | ORM | Drizzle ORM |
 | Related | [`spec.md`](../../spec.md) §8; [background processing](../architecture/background-processing.md); [LLM configuration](../architecture/llm-configuration.md) |
@@ -34,6 +34,67 @@ is intentionally explicit about identity, state, caching, and failure recovery.
 8. **JSONB for shape-shifting data; columns for filters/sorts.**
 9. **Soft delete user-visible data; hard delete on explicit privacy request.**
 10. **Timestamps are `timestamptz`; all external times are UTC.**
+
+---
+
+## 1.1 Implemented Stage 3 activity tables
+
+The demo creates these tables idempotently in `lib/schema.ts`. They are the
+authoritative read model for project chat issue/PR questions; the agent reaches
+them only through the authenticated internal API.
+
+### `issues`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `project_id` | uuid FK → `projects` | Cascade delete. |
+| `number` | integer | Unique per project. |
+| `title`, `state` | text | GitHub state (`open`/`closed`). |
+| `author` | text nullable | GitHub login. |
+| `labels` | jsonb | String array. |
+| `body` | text | Truncated to 6,000 characters. |
+| `comments_count` | integer | |
+| `created_at_gh`, `updated_at_gh`, `closed_at_gh` | timestamptz nullable | GitHub timestamps. |
+| `html_url` | text | |
+| `synced_at` | timestamptz | Last upsert. |
+
+Unique `(project_id, number)`; index `(project_id, state, updated_at_gh desc)`.
+
+### `pull_requests`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `project_id` | uuid FK → `projects` | Cascade delete. |
+| `number` | integer | Unique per project. |
+| `title`, `state` | text | |
+| `draft`, `merged` | boolean | |
+| `author` | text nullable | |
+| `labels` | jsonb | |
+| `body` | text | Truncated to 6,000 characters. |
+| `additions`, `deletions`, `changed_files` | integer | Best-effort from the GitHub list payload. |
+| `review_decision` | text nullable | Reserved for GraphQL enrichment. |
+| `created_at_gh`, `updated_at_gh`, `merged_at_gh`, `closed_at_gh` | timestamptz nullable | |
+| `html_url` | text | |
+| `synced_at` | timestamptz | |
+
+Unique `(project_id, number)`; index
+`(project_id, state, merged, updated_at_gh desc)`.
+
+### `repository_sync`
+
+One row per project: `project_id` PK/FK, `issues_synced_at`,
+`pulls_synced_at`, `error`, and `updated_at`. A failed fetch leaves the previous
+timestamp in place and records the error rather than silently claiming fresh
+data.
+
+### `project_workspaces`
+
+The demo adds `context_version` (currently `3`) to force a one-time re-prepare
+when the snapshot/data contract changes; `status`, `path`, `revision`,
+`size_bytes`, and `error` remain. See
+[`lib/schema.ts`](../../lib/schema.ts) for the exact DDL.
 
 ---
 

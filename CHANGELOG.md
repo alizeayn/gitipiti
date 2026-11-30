@@ -4,6 +4,43 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — 2026-11-30
+
+### Added
+
+- First-class chat navigation: a Chat tab in the desktop header and three-tab
+  mobile navigation, a `/chat` landing page with searchable project switching,
+  and a dedicated immersive `/chat/[id]` conversation. Project pages now link
+  into the same conversation instead of embedding a panel.
+- Worker synchronization of repository issues and pull requests into PostgreSQL,
+  including state, labels, authors, bodies, comment counts, merged/closed
+  timestamps, and per-source sync times.
+- Authenticated internal issue/PR data API for the isolated agent. Agent tools
+  prefer synchronized data and fall back to the prepared `.gitipiti-context`
+  snapshot only when the service is unavailable.
+- Workspace context version 3, which re-prepares older workspaces once so the
+  synced activity data and snapshots are present.
+- Sanitized GitHub-flavored Markdown rendering with language-labeled,
+  syntax-highlighted, copyable LTR code blocks; responsive tables; bidi-isolated
+  inline code and links; per-message direction; and compact chat typography.
+- Scroll anchoring that respects a reader scrolled up during streaming, plus a
+  persistent jump-to-latest control.
+- Tests for the internal data API preference and Markdown code/table/RTL
+  rendering.
+
+### Fixed
+
+- Issue/PR answers relying on truncated or stale context; the agent now reports
+  synchronized counts and individual issue/PR details.
+- Message language being lost on chat reload, which broke Persian RTL direction.
+- Chat history loading the oldest 200 messages instead of the latest 200.
+- Two-column Markdown tables overflowing the mobile viewport.
+- The jump-to-latest control disappearing after a stream ended and taking too
+  long for long conversations.
+- Stale workspaces with context version 2 being treated as ready when re-queued.
+- Missing comment counts in live issue tool output.
+- Path:line citations followed by a colon not being extracted for display.
+
 ## [0.2.1] — 2026-11-30
 
 ### Added

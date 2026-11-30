@@ -5,6 +5,7 @@ import path from "node:path";
 import { query } from "./db";
 import type { Project } from "./types";
 import { fetchRepoCommits, fetchRepoIssues, fetchRepoPullRequests, fetchRepoReleases } from "./github";
+import { syncRepositoryActivity } from "./repo-data";
 
 export function workspacesDir(): string {
   return process.env.WORKSPACES_DIR || "/data/workspaces";
@@ -96,12 +97,12 @@ async function directorySize(dir: string): Promise<number> {
 
 async function totalWorkspaceSize(): Promise<number> {
   const root = workspacesDir();
-  if (!existsSync(root)) return 0;
-  return directorySize(root).catch(() => 0);
+  if (!existsSync(/* turbopackIgnore: true */ root)) return 0;
+  return directorySize(/* turbopackIgnore: true */ root).catch(() => 0);
 }
 
 export function hasWorkspaceContext(workspacePath: string): boolean {
-  return existsSync(path.join(workspacePath, ".gitipiti-context", "issues.json"));
+  return existsSync(/* turbopackIgnore: true */ path.join(workspacePath, ".gitipiti-context", "issues.json"));
 }
 
 export async function getWorkspace(projectId: string) {
@@ -119,12 +120,12 @@ export async function getWorkspace(projectId: string) {
 }
 
 export async function prepareWorkspace(project: Project): Promise<{ path: string; revision: string; size: number }> {
-  const base = path.join(workspacesDir(), project.id);
+  const base = path.join(/* turbopackIgnore: true */ workspacesDir(), project.id);
   const repoDir = path.join(base, "repo");
   const sourceDir = path.join(base, "source");
   const previous = await getWorkspace(project.id);
 
-  if (previous?.status === "ready" && (previous.context_version ?? 0) >= 2 && existsSync(previous.path ?? "") && hasWorkspaceContext(previous.path!)) {
+  if (previous?.status === "ready" && (previous.context_version ?? 0) >= 3 && existsSync(/* turbopackIgnore: true */ previous.path ?? "") && hasWorkspaceContext(previous.path!)) {
     return { path: previous.path!, revision: previous.revision!, size: Number(previous.size_bytes ?? 0) };
   }
 
@@ -183,6 +184,8 @@ export async function prepareWorkspace(project: Project): Promise<{ path: string
       }, null, 2)),
     ]);
 
+    await syncRepositoryActivity(project);
+
     const size = await directorySize(sourceDir);
     if (size > maxWorkspaceBytes()) {
       rmSync(base, { recursive: true, force: true });
@@ -191,7 +194,7 @@ export async function prepareWorkspace(project: Project): Promise<{ path: string
 
     await query(
       `UPDATE project_workspaces
-       SET status = 'ready', path = $2, revision = $3, size_bytes = $4, context_version = 2, error = NULL, updated_at = now()
+       SET status = 'ready', path = $2, revision = $3, size_bytes = $4, context_version = 3, error = NULL, updated_at = now()
        WHERE project_id = $1`,
       [project.id, sourceDir, revision, size],
     );
@@ -208,13 +211,13 @@ export async function prepareWorkspace(project: Project): Promise<{ path: string
 }
 
 export async function enqueueWorkspace(projectId: string, pushedAt: string | null): Promise<void> {
-  const key = `workspace:v2:${projectId}:${pushedAt ?? "unknown"}`;
+  const key = `workspace:v3:${projectId}:${pushedAt ?? "unknown"}`;
   const [existing, current] = await Promise.all([
     query<{ status: string }>("SELECT status FROM processing_tasks WHERE dedup_key = $1", [key]),
     getWorkspace(projectId),
   ]);
   if (existing.rows[0]?.status === "succeeded") {
-    if ((current?.context_version ?? 0) >= 2) {
+    if ((current?.context_version ?? 0) >= 3) {
       await query(
         "UPDATE project_workspaces SET status = 'ready', error = NULL, updated_at = now() WHERE project_id = $1 AND status <> 'ready'",
         [projectId],

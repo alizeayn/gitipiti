@@ -13,7 +13,7 @@ rules.
 
 ## 0. Current project state
 
-- **Stage 2 — Isolated Pi Agent and code-grounded project chat (demo live).**
+- **Stage 3 — First-class chat and synchronized repository activity (demo live).**
 - The project specification is [`spec.md`](spec.md); the implemented-vs-target
   status is in [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md).
 - A working demo is deployed on a private temporary host. The hostname is
@@ -22,9 +22,11 @@ rules.
 - Implemented: Next.js dashboard, single-owner auth, GitHub Trending discovery,
   bilingual MiMo V2.6 Flash summaries, project detail/feedback, encrypted
   owner-managed LLM settings, durable task worker, repository snapshot
-  preparation, an isolated Pi Agent service with read-only workspace tools,
-  project-scoped streaming chat with citations, mobile/RTL shell, Docker Compose
-  isolation, health endpoint, unit + HTTP/smoke-chat tests.
+  preparation, issue/PR synchronization into PostgreSQL, an isolated Pi Agent
+  service with read-only workspace tools and an authenticated activity data API,
+  first-class `/chat` and immersive project conversations with citations,
+  mobile/RTL shell, Docker Compose isolation, health endpoint, unit +
+  HTTP/smoke-chat tests.
 - Not yet implemented: Explore topics, star-velocity snapshots, personalized
   ranking, Drizzle migrations, pg-boss, Better Auth, PWA offline, full E2E/
   visual/agent eval suite.
@@ -34,7 +36,7 @@ rules.
 - The test server is shared with other applications. Isolation and resource
   limits are mandatory, not optional.
 
-Do not treat the Stage 1 shortcuts as the final architecture. Replace them
+Do not treat the current demo shortcuts as the final architecture. Replace them
 deliberately and record the migration in docs/ADRs.
 
 ---

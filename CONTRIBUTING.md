@@ -17,10 +17,11 @@ The private `reports/` directory is intentionally not published and should not b
 included in pull requests. Never commit `.env` files, API keys, server
 credentials, or generated data.
 
-## Current Stage 1 demo shortcuts
+## Current demo shortcuts
 
 The demo uses a custom single-owner auth adapter, startup SQL schema, and a
-`SKIP LOCKED` worker. These are documented in
+`SKIP LOCKED` worker. Chat activity data is synchronized by the worker into
+PostgreSQL and read by the agent through an authenticated internal API. These are documented in
 [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md)
 and are not the final architecture. Do not build new features on a shortcut
 without checking the target design first.

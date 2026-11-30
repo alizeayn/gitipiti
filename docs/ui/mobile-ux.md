@@ -164,7 +164,7 @@ Rules:
 |---|---|
 | `< 640 px` | Single column, bottom tabs, full-screen chat/Settings, sheets. |
 | `640–1023 px` | Single column with wider cards; collapsible sidebar or top nav. |
-| `≥ 1024 px` | Sidebar + main content; optional right context/chat panel. |
+| `≥ 1024 px` | Sidebar + main content; chat opens as a dedicated `/chat/[id]` route rather than a cramped right panel. |
 | `≥ 1440 px` | Wider content with max line length; no stretched text. |
 
 Use container queries where a component's layout depends on its container, not
@@ -189,6 +189,11 @@ only the viewport.
 - WCAG 2.2 AA; 44 × 44 px targets.
 - Semantic headings and landmarks; visible focus; keyboard support.
 - Screen-reader labels for icon buttons and status changes.
+- Pause auto-scroll while the reader is scrolled up; show a persistent "Latest"
+  control instead of forcing the viewport to the newest token.
+- Keep the composer above the on-screen keyboard and safe-area inset.
+- Code blocks scroll horizontally and remain LTR; tables fit two-column mobile
+  layouts and scroll when wider.
 - Live region announcements for streaming chat, but do not announce every token.
 - Reduced motion; no autoplay.
 - RTL screen-reader behavior tested on iOS/Android.

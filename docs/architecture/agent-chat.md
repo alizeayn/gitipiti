@@ -1,13 +1,13 @@
-# Agent Chat Architecture (Stage 2)
+# Agent Chat Architecture (Stage 3)
 
 | Field | Value |
 |---|---|
-| Status | Implemented in the Stage 2 demo |
+| Status | Implemented in the Stage 3 demo |
 | Related | [`spec.md`](../../spec.md) §12–13, [background processing](background-processing.md), ADR-0003 |
 
-This document describes the actual Stage 2 project-chat implementation. It is
-deliberately narrower than the long-term target but follows the same trust
-boundaries.
+This document describes the actual chat implementation: the first-class `/chat`
+routes, the isolated Pi Agent, and the synchronized issue/PR data layer. It is
+narrower than the long-term target but follows the same trust boundaries.
 
 ---
 
@@ -22,44 +22,58 @@ sequenceDiagram
     participant A as Agent container
     participant L as OpenCode Go
 
-    U->>Web: ask a code question
-    Web->>DB: read project/thread/workspace
-    alt workspace missing
+    U->>Web: open /chat/[project]
+    Web->>DB: read project/thread/workspace/messages
+    alt workspace missing or older context version
         Web->>DB: enqueue workspace task
-        Web-->>U: 202 preparing
+        Web-->>U: preparing state
         WK->>WK: shallow clone + sanitize snapshot
-        WK->>DB: workspace ready
+        WK->>WK: sync issues + pull requests from GitHub
+        WK->>DB: upsert issues/pulls + repository_sync
+        WK->>DB: workspace ready (context_version = 3)
     end
+    U->>Web: ask a question
     Web->>DB: persist user message
-    Web->>A: signed internal run request
+    Web->>A: internal run request (run-scoped key)
     A->>A: load Pi session + workspace tools
     loop investigation
         A->>A: read_file / search_code / list_files
-        A-->>Web: SSE token/tool events
-        Web-->>U: streamed answer + tool activity
+        A->>Web: GET /api/internal/repos/:id/issues|pulls
+        Web->>DB: read synchronized activity
+        A-->>Web: SSE token/tool/status events
+        Web-->>U: streamed answer + progress milestones
     end
     A->>L: model calls via run-scoped key
     A-->>Web: done(text, sessionFile)
     Web->>DB: persist assistant message + citations
 ```
 
+The worker is the only component that talks to GitHub for repository activity.
+The agent never receives a GitHub token or database URL.
+
 ---
 
-## 2. Workspace preparation
+## 2. Workspace preparation and activity sync
 
-- Triggered on first chat or explicit prepare request.
+- Triggered on first chat or an explicit prepare request.
 - Worker creates a shallow clone of the public default branch.
 - Exports a snapshot with `git archive` into `source/`; `.git` is not exported.
-- Enforces per-repo and total workspace size limits.
-- Stores the path/revision/size in `project_workspaces`.
+- Enforces per-repository and total workspace size limits.
+- Fetches issues and pull requests from GitHub (up to five pages of 100 items per
+  type), including merged/closed timestamps, and upserts them into PostgreSQL.
+- Writes matching JSON snapshots under `.gitipiti-context/` as a fallback.
+- Stores path/revision/size/context version in `project_workspaces`.
 - The worker mounts the workspace volume read-write; the agent mounts it
   read-only.
+- `context_version = 3` marks a workspace with synchronized activity data and
+  the internal data API contract. Older rows are treated as missing and are
+  re-prepared.
 - A failed/too-large workspace is surfaced to the user; the chat is not silently
   answered from stale memory.
 
 ---
 
-## 3. Agent isolation
+## 3. Agent isolation and tools
 
 - Separate `agent` container, private network only.
 - No database URL, GitHub token, SSH key, host home, or Docker socket.
@@ -67,11 +81,15 @@ sequenceDiagram
 - Run-scoped LLM key passed in the internal request; not stored by the agent.
 - `ResourceLoader` loads no extensions, skills, prompts, themes, or context
   files from the repository.
-- Tools are custom and read-only: `read_file`, `search_code`, `list_files`,
-  `list_issues`, `get_issue`, `list_pull_requests`, `get_pull_request`,
-  `list_releases`, `list_commits`.
-- Issue/PR/release/commit data is a worker-prepared context snapshot under
-  `.gitipiti-context/`; there is no live GitHub access from the agent.
+- Tools are custom and read-only:
+  `read_file`, `search_code`, `list_files`, `list_issues`, `get_issue`,
+  `list_pull_requests`, `get_pull_request`, `list_releases`, `list_commits`.
+- Issue/PR/release/commit questions prefer the synchronized PostgreSQL data
+  through the authenticated internal API (`DATA_API_URL`, bearer
+  `AGENT_INTERNAL_TOKEN`). The `.gitipiti-context/` JSON snapshot is used only
+  when the internal service is unavailable or returns no record.
+- The internal data API is read-only and returns counts plus a sync timestamp so
+  the agent can tell the user how complete and fresh the answer is.
 - No bash, edit, write, codemode, MCP, or package installation.
 - File paths are canonicalized and must remain inside the assigned workspace;
   symlinks that escape are rejected.
@@ -86,6 +104,8 @@ sequenceDiagram
 
 - `chat_threads` is one default thread per project.
 - `chat_messages` stores role, content, language, citations, model, and sequence.
+- The `/chat/[id]` page loads the latest 200 messages in chronological order;
+  message language is persisted so RTL/LTR direction survives reloads.
 - PostgreSQL is canonical; the Pi JSONL session file is an execution cache.
 - The session file path is stored on the thread and reused for follow-up
   questions. If it is lost, a new session can be created from the summary and
@@ -98,16 +118,28 @@ sequenceDiagram
 
 ## 5. UI behavior
 
-- Project page has a dedicated "Ask this project" panel.
-- Workspace states: missing/queued/preparing/ready/failed.
-- Compact progress milestones are shown while the agent investigates; raw tool
-  names, logs, and chain-of-thought are not exposed.
+- `/chat` is the landing page: prepared repositories, a searchable project
+  switcher, and a direct link into each conversation.
+- `/chat/[id]` is an immersive, full-height conversation. The site header,
+  footer, and mobile bottom navigation are hidden on this route; a compact back
+  control and project switcher remain.
+- Chat is a first-class destination in the desktop header and the three-tab
+  mobile navigation (Today / Chat / Settings). The project page links to the same
+  route instead of embedding a panel.
+- Workspace states: missing/queued/preparing/ready/failed. Preparation progress
+  is compact and user-facing; raw tool names, logs, and chain-of-thought are not
+  exposed.
 - Streaming tokens, stop/abort, retry, and a mobile-safe composer.
-- Full-screen mode provides a minimal distraction-free chat with a close action
-  and the same composer/full-screen toggle.
-- Message direction uses the message's stored language, not the current UI
-  locale.
-- Code blocks and inline code are LTR in both locales.
+- Scroll anchoring keeps the reader's position when they scroll up during a
+  stream; new content does not yank the viewport. A persistent "Latest" control
+  jumps back to the end when they choose.
+- Messages use the stored message language for direction, not the current UI
+  locale. User messages are plain right-aligned bubbles; assistant messages are
+  plain Markdown without decorative avatars or labels.
+- Markdown is sanitized. Code blocks are LTR, language-labeled, syntax-
+  highlighted, horizontally scrollable, and copyable; tables scroll
+  horizontally and fit two-column tables on mobile; inline code and links are
+  bidi-isolated.
 
 ---
 
@@ -116,7 +148,11 @@ sequenceDiagram
 - One agent container for all projects; workspace-bound tools prevent normal
   cross-project reads, but per-project ephemeral containers are the hardening
   path for private/multi-user data.
-- No issue/PR retrieval tool yet; chat is code/README-grounded.
+- Activity sync is capped at 500 issues and 500 pull requests per repository
+  (newest updated first). The UI/agent reports the synchronization time; counts
+  can be incomplete for repositories above that cap.
+- Activity data is refreshed when the workspace is prepared, not on a schedule
+  or on every question.
 - No code map/symbol index yet; search is regex + file reads.
 - No formal agent eval harness yet; smoke-chat checks a real run.
 - Agent session fallback reconstruction is not implemented.
