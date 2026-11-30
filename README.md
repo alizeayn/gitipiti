@@ -92,6 +92,8 @@ under `docs/` is maintained and published with the project.
 
 <https://github.com/alizeayn/gitipiti>
 
+See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
+
 ## Documentation
 
 - [Project specification](spec.md)
