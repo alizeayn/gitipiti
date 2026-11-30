@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 3 demo — implemented subset |
+| Status | Stage 4 demo — implemented subset and deployed |
 | Last updated | 2026-11-30 |
 | Target architecture | [`spec.md`](../../spec.md), [ADRs](decisions/) |
 | Setup | [`docs/development/setup.md`](../development/setup.md) |
@@ -12,25 +12,28 @@ mistaken for the current runtime. Update it at every stage.
 
 ---
 
-## 1. Implemented in the Stage 3 demo
+## 1. Implemented in the Stage 4 demo
 
 | Area | Implemented |
 |---|---|
 | Web | Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS 4 |
 | Auth | Single-owner password with scrypt hash, signed HttpOnly JWT cookie, login rate limiting, page/API guards |
-| Discovery | GitHub Trending daily HTML adapter, Search API fallback, metadata enrichment, upsert by GitHub numeric ID, discovery runs |
-| Summaries | OpenCode Go + `mimo-v2.6-flash`; bilingual EN/FA sections (overview, problem, status, traction, stack, architecture, contribution); README/top-level paths; JSON validation and one repair attempt |
-| Background | PostgreSQL `processing_tasks`, `FOR UPDATE SKIP LOCKED` worker, retries, blocked-provider state, resumable pending tasks, progressive UI polling, repository snapshot preparation |
-| Repository activity | Worker-paginated GitHub issues/PRs into PostgreSQL (`issues`, `pull_requests`, `repository_sync`); counts, merged/closed timestamps, sync times; up to 500 items per type |
-| Agent | Dedicated `agent` container with pinned Pi SDK; own config/session/workspace mounts; no DB or GitHub token; run-scoped LLM key; read-only code tools plus authenticated issue/PR data API; release/commit snapshot tools; no bash/edit/write/MCP/extensions; concurrency 2; abort endpoint and watchdog |
-| Workspace | Shallow public clone, `git archive` snapshot without `.git`, size/quota checks, shared read-only workspace volume for the agent, worker-owned preparation, context version 3 |
-| Chat | First-class `/chat` landing with searchable project switcher and `/chat/[id]` immersive conversation; project-scoped threads/messages; streaming SSE; latest-200 message loading; message language; path:line citations; per-project Pi session; follow-up memory; scroll anchoring and jump-to-latest; mobile composer |
-| Rendering | Sanitized GitHub-flavored Markdown; language-labeled/highlighted/copyable LTR code blocks; responsive tables; bidi-isolated inline code and links; per-message direction; EN/FA typography |
-| LLM settings | Owner-only masked key display, encrypted-at-rest API key (AES-256-GCM), validation, per-purpose models (`default`, discovery, agent), provider status, test connection, reset blocked tasks |
-| UI | Dashboard, project detail, feedback (like/dislike), settings, mobile bottom navigation (Today/Chat/Settings), compact progress milestones, responsive cards, light/dark theme, EN/FA cookie locale with explicit `dir`, logical spacing classes |
-| Persian typography | Self-hosted Persian face via `app/fonts.css`, `font-display: swap`, Arabic/Persian `unicode-range`, per-locale preload of 400/600/700, no faux synthesis, Persian heading tracking reset, system fallback |
-| Ops | Docker Compose for web/worker/agent/postgres + runtime-init; resource limits; private network; loopback port; existing nginx vhost; Let's Encrypt TLS; health endpoints; structured worker/agent logs |
-| Tests | 25 unit tests (Trending parser, crypto, password, summary schema, chat citation/prompt helpers, workspace tools incl. path traversal and internal data API preference, Markdown code/table rendering), HTTP smoke, smoke-chat, typecheck/build |
+| Discovery | Durable asynchronous discovery across GitHub Trending HTML, Explore HTML, rising-repository Search, and rotating topic Search; bounded metadata concurrency; unseen-candidate priority; discovery runs/events; candidate limit 120 default / 400 max |
+| Manual intake | Validated public GitHub repository URL → discovery run → worker metadata → same summary/activity pipeline |
+| Summaries | OpenCode Go + `mimo-v2.6-flash`; bilingual EN/FA sections; README/top-level paths; JSON validation and one repair attempt; per-run summary budget and pending-backlog backpressure |
+| Background | PostgreSQL `processing_tasks` with `FOR UPDATE SKIP LOCKED`, priority ordering, retries, blocked-provider state, resumable pending tasks, progressive UI polling, workspace preparation |
+| Recommendations | Explainable feature profile (language, topics, description/summary keywords, feedback), cosine affinity, freshness/quality/trend signals, exploration component, deterministic interleaved exploration slots, persisted score/reasons |
+| Repository activity | Worker-paginated issues/PRs into PostgreSQL; counts, merged/closed timestamps, sync times; up to 500 items per type |
+| Agent | Dedicated `agent` container with pinned Pi SDK; own mounts; no DB/GitHub token; run-scoped LLM key; read-only code tools + authenticated issue/PR data API; release/commit snapshot tools; no bash/edit/write/MCP/extensions; concurrency 2 |
+| Workspace | Shallow public clone, `git archive` snapshot without `.git`, size/quota checks, shared read-only workspace volume, context version 3, 15-minute workspace lease, HTTP timeouts |
+| Chat | `/chat` landing with searchable project switcher; `/chat/[id]` immersive conversation with desktop sidebar and guided empty state; project-scoped threads/messages; streaming SSE; latest-200 loading; language, citations, session memory, scroll anchoring, jump-to-latest, mobile composer |
+| Rendering | Sanitized GFM Markdown; language-labeled/highlighted/copyable LTR code blocks; responsive tables; bidi-isolated inline code/links; per-message direction; EN/FA typography |
+| Discover UI | Recommendation-first feed, taste card, discovery status, source/language filters, progressive 24-card pagination, match reasons, manual-add bottom sheet, redesigned project cards/detail |
+| Navigation | Active-state Discover/Chat/Settings navigation; desktop chat sidebar; three-tab mobile bottom navigation |
+| LLM settings | Masked owner key, encrypted-at-rest key, validation, per-purpose models, provider status, connection test, blocked-task resume |
+| Persian typography | Self-hosted Persian face via `app/fonts.css`, `font-display: swap`, Arabic/Persian `unicode-range`, per-locale preload, Persian heading tracking reset, system fallback |
+| Ops | Docker Compose web/worker/agent/postgres + runtime-init; resource limits; private network; loopback web port; existing nginx/TLS; health endpoints; structured logs |
+| Tests | 47 unit tests (11 files): parsers, URL validation, config/concurrency, ranking/exploration, crypto, password, summaries, chat citations/prompts, workspace tools/data API, Markdown; HTTP smoke, chat smoke, discovery smoke, typecheck/build |
 
 ---
 
@@ -40,17 +43,19 @@ These are known and must be replaced before v1.0.
 
 | Area | Current | Target | Reason |
 |---|---|---|---|
-| Auth | Custom single-owner cookie/session | Better Auth, database sessions, optional GitHub OAuth | Faster demo; auth surface is small and replaceable |
-| Schema/migrations | Idempotent SQL at startup (`lib/schema.ts`) | Drizzle schema + reviewed migrations | No migration drift yet; first schema is small |
-| Queue | `processing_tasks` + `SKIP LOCKED` | pg-boss execution + durable task projection | Avoid extra dependency for the demo; current worker is resumable |
-| Agent hardening | One agent container with workspace-bound custom tools and concurrency 2 | Per-project ephemeral sandboxes / gVisor for private or multi-user use | Current single-owner/public-repo scope; stronger isolation is a hardening step |
-| Activity freshness | Sync during workspace preparation | Scheduled/incremental sync with cursors | Keep the demo within GitHub rate limits; expose sync time and re-prepare on demand |
-| Discovery | Trending + Search fallback | Trending + Explore topics + snapshots + velocity | Explore parser and historical snapshots are not implemented |
-| i18n | Cookie locale + dictionaries | next-intl routes/catalogs, full RTL test suite | Demo has explicit direction but not full locale routing |
-| PWA | Icon/manifest metadata only | Serwist service worker, offline shell, update flow | Deferred to hardening stage |
-| Summaries | README/metadata-based | Code map + selected source + issues/PRs + evidence | Code-grounded investigation now exists via chat; deterministic profile enrichment is next |
-| Tests | 25 unit tests + HTTP smoke + smoke-chat | Integration (Testcontainers), Playwright E2E/visual/a11y, agent evals | Smoke-chat is real but not comprehensive |
-| Deployment | Local images built on shared server | CI-built images in GHCR, pinned tags, SBOM | Build cache is temporary; move to CI next |
+| Auth | Custom single-owner cookie/session | Better Auth, database sessions, optional GitHub OAuth | Small replaceable surface |
+| Schema/migrations | Idempotent SQL at startup (`lib/schema.ts`) | Drizzle schema + reviewed migrations | First schema still small |
+| Queue | `processing_tasks` + `SKIP LOCKED` | pg-boss execution + durable projection | No new dependency yet; current worker is resumable |
+| Discovery scheduling | Owner-triggered async runs | Scheduled daily/hourly runs with a rate-limit governor | Avoid spending GitHub/LLM budget before the UX is reviewed |
+| Recommendation model | Deterministic feature scorer | Optional learned ranker or embeddings behind the same explanations | Explainability and cost control first |
+| Feedback signals | Explicit like/dislike only | Add save/hide/“show fewer like this” and optional low-weight behavioral signals | Privacy and scope |
+| Activity freshness | Sync during workspace preparation | Scheduled/incremental sync with cursors | Keep the demo within GitHub rate limits |
+| Star history | Current stars/stars-gained only | Daily star/forks snapshots and velocity | Needs scheduled collection |
+| Agent hardening | One agent container with workspace-bound tools | Per-project ephemeral sandboxes / gVisor | Single-owner/public scope |
+| i18n | Cookie locale + dictionaries | next-intl routes/catalogs, full RTL suite | Demo has explicit direction, not locale routing |
+| PWA | Manifest/icon only | Serwist service worker/offline shell | Later hardening |
+| Tests | 47 unit tests + HTTP/chat/discovery smoke | Testcontainers integration, committed Playwright/visual/a11y, agent evals | Smoke covers real runtime paths |
+| Deployment | Local images built on shared server | CI-built GHCR images, pinned tags, SBOM | Temporary build exception |
 
 ---
 
@@ -59,40 +64,46 @@ These are known and must be replaced before v1.0.
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Pass |
-| `pnpm test` | 25 tests pass (8 files) |
+| `pnpm test` | 47 tests pass (11 files) |
 | `pnpm build` | Pass (Next.js standalone) |
+| Local scale run | 80 candidates enriched in 42s; 160 candidates in 60s with metadata concurrency 4; collection reached 289 projects |
+| Incremental discovery | Repeated runs selected unseen candidates first; second run added 24 new projects, scale run added 160 |
+| Manual intake | Valid URL queued a manual run; worker fetched canonical metadata and queued summary; invalid URL rejected by smoke |
+| Backpressure | Summary budget 0 produced 80/160 deferred projects; pending backlog can be backfilled by later runs |
+| Recommendations | Like/dislike updates persisted and refreshed scores; profile reasons/matches visible; balanced ranking keeps unfamiliar TypeScript project in first four after six Python likes |
+| Discovery config tests | Clamping, topic rotation, and bounded concurrency pass |
+| Repository URL tests | GitHub URL/.git/query/trailing-slash acceptance and invalid-host/path rejection pass |
+| Local Discover UI | 1440 and 390 px; no horizontal overflow; add-repository dialog, validation, notice, filters, pagination, taste card, discovery strip |
+| Local project detail | Recommendation reasons, match pill, source chips, topic cap, mobile layout; no horizontal overflow |
+| Local chat | Desktop sidebar + guided empty state with three suggestions; mobile sidebar hidden; no console errors/overflow |
 | Local HTTP smoke | Pass |
-| Local chat UI | Pass: `/chat`, `/chat/[id]`, project switcher/search, desktop and 390 px mobile; no console/page errors or horizontal overflow |
-| Deployed chat UI | Pass: `/chat` and `/chat/[id]` over HTTPS, desktop 1440 and mobile 390; no console/page errors, no horizontal overflow, Persian table retains RTL after reload |
-| Local activity data | Pass: 38 open / 36 closed issues; 26 merged / 474 closed-unmerged PRs; internal API requires bearer token (401 without it) |
-| Deployed activity data | Pass: 74 issues and 500 PRs synced for the demo project; `repository_sync` timestamps recorded; workspace `context_version=3` |
-| Agent issue/PR answers | Pass locally and deployed: 38 open issues, 36 closed, 26 merged, 474 closed without merge; counts include sync time and render as a table |
-| Scroll behavior | Pass locally: viewport preserved while scrolled up during streaming; Latest control returns to bottom instantly and remains available after the stream |
-| Markdown rendering | Pass locally and deployed: highlighted Python block with language label and copy, GFM table, sanitized raw HTML; mobile two-column table fits 390 px |
-| Message language persistence | Pass locally and deployed: Persian assistant message retains `dir="rtl"` after reload |
-| Citation extraction | Pass: `path:line` followed by a colon produces a citation chip (e.g. `README.md:7`) |
-| Deployed HTTPS smoke | Pass at v0.3.0: health, auth guard, bad password, login, discovery/summary, feedback, masked settings, chat workspace, streamed answer, citations, persistence |
-| Client-disconnect persistence | Pass locally at Stage 2.1 |
-| Agent isolation | Pass: agent container has no DB/GitHub token, private network only, read-only workspace mount, own session volume |
-| Live summary batch | Pass at Stage 2: 12/12 projects `ready`, 7 bilingual sections each, `mimo-v2.6-flash` |
-| Stored-key path | Pass at Stage 2: saved key used by the worker to regenerate a summary |
+| Local chat smoke | Pass |
+| Local discovery smoke | Pass: invalid manual URL rejected; async run 24 candidates, 11 new, 4 queued; collection 289 → 300 |
+| Deployed HTTPS smoke | Pass at v0.4.0: health, auth guard, wrong password, login, summary, feedback, masked settings |
+| Deployed chat smoke | Pass at v0.4.0: workspace ready, streamed answer, citations, persistence |
+| Deployed discovery smoke | Pass at v0.4.0: invalid manual URL rejected; 120 candidates, 120 new, 20 queued; collection 12 → 132 |
+| Deployed manual intake | Pass: `octocat/Hello-World` queued, enriched, added as manual, summary queued |
+| Deployed Discover UI | Pass at 1440/390: recommendation feed, taste card, discovery strip, filters, pagination; no console errors/overflow |
+| Deployed project detail | Pass: match/reasons/source chips/topic cap; responsive |
+| Deployed chat UI | Pass: desktop prepared-repository sidebar, mobile switcher, guided empty state; no console errors/overflow |
+| RTL/dark | Pass locally and deployed: `dir="rtl"`, dark tokens, no horizontal overflow |
+| Agent isolation | Pass at Stage 3; unchanged: no DB/GitHub token, private network, read-only workspace, own session volume |
 | RTL HTML | `/fa` cookie renders `lang="fa" dir="rtl"` |
-| Server coexistence | Dedicated Compose project, private network, loopback port, no 80/443 bind; existing nginx/containers untouched |
+| Server coexistence | Dedicated Compose project, private network, loopback port, no 80/443 bind |
 | Resource limits | web 0.30 CPU/384 MB; worker 0.40/512 MB; agent 0.60 CPU/640 MB; postgres 0.30/320 MB |
-| Disk | 7.2 GB free after v0.3.0 build and removal of the previous project image tags |
+| Disk | 5.3 GB free after v0.4.0 images and removal of v0.3.0 tags |
 
 ---
 
 ## 4. Next increments
 
-1. Add scheduled/incremental activity sync and a visible refresh control.
-2. Add Explore topic adapter and metric snapshots/velocity.
-3. Add personalized ranking/contribution scoring.
-4. Add Playwright E2E/visual/RTL tests and integration tests with a real
-   PostgreSQL container.
-5. Replace the demo queue with pg-boss or document why the current durable
-   `processing_tasks` worker is retained; migrate schema to Drizzle.
-6. Add PWA service worker/offline shell.
-7. Move image builds to GitHub Actions/GHCR and prune the server build cache.
-8. Add backups, monitoring/alerts, and a restore drill.
-9. Harden the agent for private/multi-user use with per-project sandboxes.
+1. Schedule discovery and incremental activity sync with a rate-limit governor.
+2. Add star/fork snapshots and velocity; integrate into ranking.
+3. Add save/hide and “show fewer like this” feedback.
+4. Add Testcontainers integration tests and committed Playwright E2E/visual/RTL/axe tests.
+5. Evaluate a learned/embedding ranker behind the current explanation contract.
+6. Replace the demo queue with pg-boss or record an ADR to keep the durable worker; migrate schema to Drizzle.
+7. Add PWA offline support.
+8. Move image builds to GitHub Actions/GHCR.
+9. Add backups, monitoring/alerts, restore drill.
+10. Harden the agent for private/multi-user use.

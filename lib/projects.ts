@@ -1,5 +1,6 @@
 import { query } from "./db";
 import type { Project } from "./types";
+import { decorateProjects } from "./recommendation-store";
 
 type ProjectRow = {
   id: string;
@@ -18,8 +19,14 @@ type ProjectRow = {
   trend_rank: number | null;
   stars_gained: number | null;
   source: string;
+  sources: string[] | null;
+  is_manual: boolean;
   discovered_at: Date | string;
+  last_discovered_at: Date | string | null;
   updated_at: Date | string;
+  recommendation_score: string | number | null;
+  recommendation_reason: Project["recommendationReason"] | null;
+  recommendation_updated_at: Date | string | null;
   summary_status: Project["summaryStatus"];
   summary_model: string | null;
   summary_sections: Project["summarySections"];
@@ -51,8 +58,14 @@ export function toProject(row: ProjectRow): Project {
     trendRank: row.trend_rank,
     starsGained: row.stars_gained,
     source: row.source,
+    sources: row.sources?.length ? row.sources : [row.source],
+    isManual: row.is_manual,
     discoveredAt: iso(row.discovered_at) ?? new Date().toISOString(),
+    lastDiscoveredAt: iso(row.last_discovered_at),
     updatedAt: iso(row.updated_at) ?? new Date().toISOString(),
+    recommendationScore: Number(row.recommendation_score ?? 0),
+    recommendationReason: row.recommendation_reason,
+    recommendationUpdatedAt: iso(row.recommendation_updated_at),
     summaryStatus: row.summary_status,
     summaryModel: row.summary_model,
     summarySections: row.summary_sections,
@@ -62,15 +75,29 @@ export function toProject(row: ProjectRow): Project {
   };
 }
 
-export async function listProjects(): Promise<Project[]> {
+export async function listProjects(limit = 500): Promise<Project[]> {
   const result = await query<ProjectRow>(
     `SELECT p.*, f.value AS feedback
      FROM projects p
      LEFT JOIN feedback f ON f.project_id = p.id
-     ORDER BY p.trend_rank ASC NULLS LAST, p.discovered_at DESC
-     LIMIT 100`,
+     ORDER BY p.recommendation_score DESC, p.discovered_at DESC, p.trend_rank ASC NULLS LAST
+     LIMIT $1`,
+    [Math.min(Math.max(limit, 1), 500)],
   );
-  return result.rows.map(toProject);
+  return decorateProjects(result.rows.map(toProject));
+}
+
+export async function getProjectByFullName(fullName: string): Promise<Project | null> {
+  const result = await query<ProjectRow>(
+    `SELECT p.*, f.value AS feedback
+     FROM projects p
+     LEFT JOIN feedback f ON f.project_id = p.id
+     WHERE lower(p.full_name) = lower($1)
+     LIMIT 1`,
+    [fullName],
+  );
+  const row = result.rows[0];
+  return row ? toProject(row) : null;
 }
 
 export async function getProject(id: string): Promise<Project | null> {

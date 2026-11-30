@@ -4,6 +4,54 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] — 2026-11-30
+
+### Added
+
+- Asynchronous discovery queue with a 120-candidate default (400 maximum),
+  bounded metadata concurrency, rotating topic searches, source health, and
+  incremental new-project intake across repeated runs.
+- GitHub Explore adapter and topic-based Search adapters alongside Trending and
+  the rising-repository Search fallback.
+- Manual repository intake by URL. Public repositories are validated, queued in
+  the worker, enriched, and analyzed through the same pipeline as automatic
+  discoveries.
+- Durable discovery events and progress, including new/known, deferred, and
+  source-level counts.
+- Explainable recommendation scores from language, topics, summary/description
+  keywords, likes/dislikes, freshness, quality, and trend signal.
+- Explicit exploration balancing so unfamiliar languages and topics remain in
+  the feed, with an interleaved exploration slot and visible "Room to explore".
+- Summary backpressure with a configurable per-run budget and a maximum pending
+  summary backlog.
+- Redesigned Discover experience: taste profile, discovery status, manual add
+  dialog, source/language filters, progressive feed, match explanations, and
+  load-more pagination.
+- Redesigned project cards and project detail insight panel.
+- Desktop chat sidebar with prepared repositories, settings, and a guided empty
+  state with suggested prompts.
+- `smoke:discovery` integration check for async discovery and manual URL
+  validation.
+
+### Changed
+
+- Discovery is queued as a durable worker task instead of running inside the
+  web request.
+- Summary tasks are priority ordered; discovery and manual intake can preempt
+  queued summaries.
+- Summary task leases and GitHub request timeouts protect long workspace and
+  discovery runs.
+- The home feed is now recommendation-first rather than trending-rank-first.
+
+### Fixed
+
+- Feedback cannot be cleared when toggling a like/dislike off.
+- Exhausted manual-discovery tasks could remain pending forever and block a
+  retry.
+- New-project counts now use the database insert result rather than a name-only
+  heuristic, so renamed repositories are handled correctly.
+- Workspace preparation is no longer constrained by the shorter summary lease.
+
 ## [0.3.0] — 2026-11-30
 
 ### Added

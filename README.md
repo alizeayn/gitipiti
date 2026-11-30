@@ -11,18 +11,21 @@ actually matter.
 
 ## Status
 
-**Stage 3 — First-class chat and synchronized repository activity (demo live).**
+**Stage 4 — Scale-ready discovery, manual intake, and a personalized product UI (demo live).**
 The app now includes:
 - single-owner authentication;
-- GitHub Trending discovery with a Search API fallback;
+- asynchronous discovery across GitHub Trending, Explore, and topic/rising-repository Search with bounded metadata concurrency and incremental new-project intake;
+- manual repository intake by URL through the same durable analysis pipeline;
+- an explainable recommendation score built from likes/dislikes, project features, freshness, quality, and deliberate exploration;
+- a redesigned Discover surface with a taste profile, source filters, progressive feed, discovery status, and manual-add flow;
 - bilingual English/Persian project summaries generated with OpenCode Go +
   MiMo V2.6 Flash;
 - project detail pages, feedback, mobile-first layout, light/dark themes;
 - owner-managed LLM API key and per-purpose model settings (encrypted at rest);
 - a durable background worker for summaries, repository snapshots, and
   issue/pull-request synchronization into PostgreSQL;
-- a dedicated `/chat` section with a searchable project switcher and an
-  immersive `/chat/[id]` conversation;
+- a dedicated `/chat` section with a sidebar, searchable project switcher,
+  suggested prompts, and an immersive `/chat/[id]` conversation;
 - an isolated Pi Agent service with read-only workspace tools and authenticated
   access to the synchronized issue/PR data layer, project-scoped sessions,
   streaming answers, path:line citations, and compact progress milestones;
@@ -30,9 +33,9 @@ The app now includes:
   latest control, sanitized Markdown, language-labeled code blocks, and
   responsive tables.
 
-Still incomplete: Explore topics, star-velocity snapshots, personalized ranking,
+Still incomplete: scheduled discovery runs, historical star-velocity snapshots,
 Drizzle migrations, pg-boss, Better Auth, PWA offline support, and the full
-Playwright/agent-eval suite. See the private `reports/` directory for the
+committed Playwright/agent-eval suite. See the private `reports/` directory for the
 detailed stage report. The temporary deployment hostname is intentionally not
 recorded in this public repository.
 

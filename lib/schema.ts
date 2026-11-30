@@ -16,8 +16,14 @@ CREATE TABLE IF NOT EXISTS projects (
   trend_rank integer,
   stars_gained integer,
   source text NOT NULL DEFAULT 'trending',
+  sources text[] NOT NULL DEFAULT '{}',
+  is_manual boolean NOT NULL DEFAULT false,
   discovered_at timestamptz NOT NULL DEFAULT now(),
+  last_discovered_at timestamptz,
   updated_at timestamptz NOT NULL DEFAULT now(),
+  recommendation_score numeric(6,2) NOT NULL DEFAULT 0,
+  recommendation_reason jsonb,
+  recommendation_updated_at timestamptz,
   summary_status text NOT NULL DEFAULT 'pending',
   summary_model text,
   summary_sections jsonb,
@@ -29,24 +35,63 @@ CREATE INDEX IF NOT EXISTS projects_discovered_idx
   ON projects (discovered_at DESC, trend_rank ASC NULLS LAST);
 CREATE INDEX IF NOT EXISTS projects_status_idx ON projects (summary_status);
 CREATE INDEX IF NOT EXISTS projects_language_idx ON projects (language);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS sources text[] NOT NULL DEFAULT '{}';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS is_manual boolean NOT NULL DEFAULT false;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS last_discovered_at timestamptz;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS recommendation_score numeric(6,2) NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS recommendation_reason jsonb;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS recommendation_updated_at timestamptz;
+UPDATE projects SET sources = ARRAY[source] WHERE cardinality(sources) = 0;
+CREATE INDEX IF NOT EXISTS projects_recommendation_idx
+  ON projects (recommendation_score DESC, discovered_at DESC);
 
 CREATE TABLE IF NOT EXISTS discovery_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   source text NOT NULL,
-  status text NOT NULL DEFAULT 'running',
+  trigger text NOT NULL DEFAULT 'manual',
+  status text NOT NULL DEFAULT 'queued',
   fetched integer NOT NULL DEFAULT 0,
   upserted integer NOT NULL DEFAULT 0,
+  added integer NOT NULL DEFAULT 0,
   queued integer NOT NULL DEFAULT 0,
+  deferred integer NOT NULL DEFAULT 0,
+  limit_count integer NOT NULL DEFAULT 0,
+  sources jsonb NOT NULL DEFAULT '[]'::jsonb,
   errors jsonb NOT NULL DEFAULT '[]'::jsonb,
   started_at timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz
 );
+ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS trigger text NOT NULL DEFAULT 'manual';
+ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS added integer NOT NULL DEFAULT 0;
+ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS deferred integer NOT NULL DEFAULT 0;
+ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS limit_count integer NOT NULL DEFAULT 0;
+ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS sources jsonb NOT NULL DEFAULT '[]'::jsonb;
+CREATE INDEX IF NOT EXISTS discovery_runs_status_idx ON discovery_runs (status, started_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS discovery_runs_active_auto_idx
+  ON discovery_runs ((trigger))
+  WHERE trigger = 'auto' AND status IN ('queued', 'running');
+
+CREATE TABLE IF NOT EXISTS discovery_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  run_id uuid NOT NULL REFERENCES discovery_runs(id) ON DELETE CASCADE,
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  source text NOT NULL,
+  rank integer,
+  stars_gained integer,
+  is_new boolean NOT NULL DEFAULT false,
+  captured_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (run_id, project_id, source)
+);
+CREATE INDEX IF NOT EXISTS discovery_events_run_idx ON discovery_events (run_id, source, rank);
+CREATE INDEX IF NOT EXISTS discovery_events_project_idx ON discovery_events (project_id, captured_at DESC);
 
 CREATE TABLE IF NOT EXISTS processing_tasks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  project_id uuid REFERENCES projects(id) ON DELETE CASCADE,
   task_type text NOT NULL,
   dedup_key text UNIQUE NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  priority integer NOT NULL DEFAULT 0,
   status text NOT NULL DEFAULT 'pending',
   attempts integer NOT NULL DEFAULT 0,
   max_attempts integer NOT NULL DEFAULT 3,
@@ -56,9 +101,15 @@ CREATE TABLE IF NOT EXISTS processing_tasks (
   started_at timestamptz,
   finished_at timestamptz
 );
+ALTER TABLE processing_tasks ALTER COLUMN project_id DROP NOT NULL;
+ALTER TABLE processing_tasks ADD COLUMN IF NOT EXISTS payload jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE processing_tasks ADD COLUMN IF NOT EXISTS priority integer NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS processing_tasks_pick_idx
-  ON processing_tasks (status, created_at)
+  ON processing_tasks (status, priority DESC, created_at)
+  WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS processing_tasks_pick_priority_idx
+  ON processing_tasks (status, priority DESC, created_at)
   WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS processing_tasks_project_idx
   ON processing_tasks (project_id, task_type);

@@ -23,7 +23,10 @@ const themeScript = `
 (function(){
   try {
     var stored = localStorage.getItem('gitipiti-theme');
-    var theme = stored === 'light' || stored === 'dark' ? stored : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    var server = document.documentElement.getAttribute('data-theme');
+    var theme = stored === 'light' || stored === 'dark'
+      ? stored
+      : (server === 'light' || server === 'dark' ? server : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
     document.documentElement.dataset.theme = theme;
   } catch (_) {}
 })();

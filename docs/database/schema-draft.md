@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Draft target + implemented Stage 3 subset; not a migration |
-| Stage | Stage 3 |
+| Stage | Stage 4 |
 | Database | PostgreSQL 18 |
 | ORM | Drizzle ORM |
 | Related | [`spec.md`](../../spec.md) §8; [background processing](../architecture/background-processing.md); [LLM configuration](../architecture/llm-configuration.md) |
@@ -37,11 +37,12 @@ is intentionally explicit about identity, state, caching, and failure recovery.
 
 ---
 
-## 1.1 Implemented Stage 3 activity tables
+## 1.1 Implemented discovery and recommendation tables
 
-The demo creates these tables idempotently in `lib/schema.ts`. They are the
-authoritative read model for project chat issue/PR questions; the agent reaches
-them only through the authenticated internal API.
+The demo creates these tables idempotently in `lib/schema.ts`. The activity
+tables are the authoritative read model for chat issue/PR questions; the agent
+reaches them only through the authenticated internal API. Discovery/recommendation
+columns and events below are implemented in the same demo schema.
 
 ### `issues`
 
@@ -88,6 +89,20 @@ One row per project: `project_id` PK/FK, `issues_synced_at`,
 `pulls_synced_at`, `error`, and `updated_at`. A failed fetch leaves the previous
 timestamp in place and records the error rather than silently claiming fresh
 data.
+
+### Discovery and recommendation additions
+
+- `projects.sources text[]`, `is_manual`, `last_discovered_at`,
+  `recommendation_score`, `recommendation_reason jsonb`, and
+  `recommendation_updated_at`; index on `(recommendation_score desc,
+  discovered_at desc)`.
+- `discovery_runs.trigger`, `added`, `deferred`, `limit_count`, and `sources
+  jsonb`; statuses `queued`/`running`/`succeeded`/`partial`/`failed`.
+- `discovery_events(run_id, project_id, source, rank, stars_gained, is_new,
+  captured_at)` with unique `(run_id, project_id, source)`.
+- `processing_tasks.project_id` is nullable for discovery/manual work;
+  `payload jsonb` carries run/repository input; `priority` orders pending work.
+  The pick index is `(status, priority desc, created_at)`.
 
 ### `project_workspaces`
 

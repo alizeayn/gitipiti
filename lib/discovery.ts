@@ -1,30 +1,176 @@
 import { query } from "./db";
+import { discoveryConfig, mapWithConcurrency, pickDiscoveryTopics, type DiscoveryConfig } from "./discovery-config";
 import {
+  fetchExploreCandidates,
   fetchRepoMetadata,
+  fetchSearchCandidates,
   fetchSearchFallback,
   fetchTrendingCandidates,
   type RepoMetadata,
   type TrendingCandidate,
 } from "./github";
-import type { DiscoveryResult } from "./types";
+import { parseGitHubRepositoryUrl } from "./github-url";
+import { refreshRecommendationScores } from "./recommendation-store";
+import type { DiscoveryRunView } from "./types";
+
+type RunRow = {
+  id: string;
+  source: string;
+  trigger: string;
+  status: DiscoveryRunView["status"];
+  fetched: number;
+  upserted: number;
+  added: number;
+  queued: number;
+  deferred: number;
+  limit_count: number;
+  sources: DiscoveryRunView["sources"];
+  errors: string[];
+  started_at: Date | string;
+  finished_at: Date | string | null;
+};
 
 type UpsertedRow = {
   id: string;
+  inserted: boolean;
   summary_status: string;
-  summary_generated_at: string | null;
+  summary_generated_at: Date | string | null;
   summary_sections: unknown | null;
-  pushed_at: string | null;
+  pushed_at: Date | string | null;
 };
 
-async function upsertProject(
-  candidate: TrendingCandidate,
-  metadata: RepoMetadata,
-): Promise<UpsertedRow> {
+type SourceResult = { name: string; fetched: number; error?: string };
+type ManualPayload = { runId?: string; fullName?: string; url?: string };
+
+function iso(value: Date | string | null): string | null {
+  if (!value) return null;
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function mapRun(row: RunRow): DiscoveryRunView {
+  return {
+    id: row.id,
+    source: row.source,
+    trigger: row.trigger,
+    status: row.status,
+    fetched: row.fetched,
+    upserted: row.upserted,
+    added: row.added,
+    queued: row.queued,
+    deferred: row.deferred,
+    limitCount: row.limit_count,
+    sources: Array.isArray(row.sources) ? row.sources : [],
+    errors: Array.isArray(row.errors) ? row.errors : [],
+    startedAt: iso(row.started_at) ?? new Date().toISOString(),
+    finishedAt: iso(row.finished_at),
+  };
+}
+
+export async function getLatestDiscoveryRun(): Promise<DiscoveryRunView | null> {
+  const result = await query<RunRow>("SELECT * FROM discovery_runs ORDER BY started_at DESC LIMIT 1");
+  return result.rows[0] ? mapRun(result.rows[0]) : null;
+}
+
+export async function getDiscoveryRun(id: string): Promise<DiscoveryRunView | null> {
+  const result = await query<RunRow>("SELECT * FROM discovery_runs WHERE id = $1", [id]);
+  return result.rows[0] ? mapRun(result.rows[0]) : null;
+}
+
+async function activeAutoRun(): Promise<{ id: string; status: string } | null> {
+  const result = await query<{ id: string; status: string }>(
+    "SELECT id, status FROM discovery_runs WHERE trigger = 'auto' AND status IN ('queued', 'running') ORDER BY started_at DESC LIMIT 1",
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function startDiscovery(trigger: "auto" | "manual" = "manual"): Promise<{ runId: string; status: string; candidateLimit: number; retryAfter?: number }> {
+  const config = discoveryConfig();
+  const active = await activeAutoRun();
+  if (active) return { runId: active.id, status: active.status, candidateLimit: config.candidateLimit };
+  const last = await query<{ id: string; finished_at: Date | string }>(
+    `SELECT id, finished_at FROM discovery_runs
+     WHERE trigger = 'auto' AND status IN ('succeeded', 'partial') AND finished_at IS NOT NULL
+     ORDER BY finished_at DESC LIMIT 1`,
+  );
+  const finishedAt = last.rows[0]?.finished_at ? new Date(last.rows[0].finished_at).getTime() : 0;
+  if (finishedAt && config.minIntervalSeconds > 0 && Date.now() - finishedAt < config.minIntervalSeconds * 1000) {
+    return {
+      runId: last.rows[0].id,
+      status: "cooldown",
+      candidateLimit: config.candidateLimit,
+      retryAfter: Math.ceil((config.minIntervalSeconds * 1000 - (Date.now() - finishedAt)) / 1000),
+    };
+  }
+  const inserted = await query<{ id: string }>(
+    `INSERT INTO discovery_runs (source, trigger, status, limit_count)
+     VALUES ('trending,explore,search', $1, 'queued', $2)
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
+    [trigger, config.candidateLimit],
+  );
+  let runId = inserted.rows[0]?.id;
+  if (!runId) {
+    const current = await activeAutoRun();
+    if (!current) throw new Error("Could not queue discovery");
+    return { runId: current.id, status: current.status, candidateLimit: config.candidateLimit };
+  }
+  try {
+    await query(
+      `INSERT INTO processing_tasks (project_id, task_type, dedup_key, payload, priority, max_attempts)
+       VALUES (NULL, 'discovery', $1, $2::jsonb, 500, 2)
+       ON CONFLICT (dedup_key) DO NOTHING`,
+      [`discovery:${runId}`, JSON.stringify({ runId, trigger })],
+    );
+  } catch (error) {
+    await query("UPDATE discovery_runs SET status = 'failed', finished_at = now(), errors = $2::jsonb WHERE id = $1", [runId, JSON.stringify([String(error)])]);
+    throw error;
+  }
+  return { runId, status: "queued", candidateLimit: config.candidateLimit };
+}
+
+export async function startManualDiscovery(input: string): Promise<{ runId: string; status: string; fullName: string; existingProjectId: string | null }> {
+  const parsed = parseGitHubRepositoryUrl(input);
+  if (!parsed) throw new Error("Enter a valid GitHub repository URL");
+  const duplicate = await query<{ run_id: string }>(
+    `SELECT (payload->>'runId') AS run_id
+     FROM processing_tasks
+     WHERE task_type = 'manual'
+       AND status IN ('pending', 'running')
+       AND attempts < max_attempts
+       AND lower(payload->>'fullName') = lower($1)
+     ORDER BY created_at DESC LIMIT 1`,
+    [parsed.fullName],
+  );
+  const existing = await query<{ id: string }>("SELECT id FROM projects WHERE lower(full_name) = lower($1) LIMIT 1", [parsed.fullName]);
+  if (duplicate.rows[0]?.run_id) {
+    return { runId: duplicate.rows[0].run_id, status: "queued", fullName: parsed.fullName, existingProjectId: existing.rows[0]?.id ?? null };
+  }
+  const run = await query<{ id: string }>(
+    `INSERT INTO discovery_runs (source, trigger, status, limit_count, sources)
+     VALUES ('manual', 'repository', 'queued', 1, $1::jsonb)
+     RETURNING id`,
+    [JSON.stringify([{ name: "manual", fetched: 0 }])],
+  );
+  const runId = run.rows[0].id;
+  await query(
+    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, payload, priority, max_attempts)
+     VALUES (NULL, 'manual', $1, $2::jsonb, 600, 3)`,
+    [
+      `manual:${runId}`,
+      JSON.stringify({ runId, fullName: parsed.fullName, url: parsed.htmlUrl }),
+    ],
+  );
+  return { runId, status: "queued", fullName: parsed.fullName, existingProjectId: existing.rows[0]?.id ?? null };
+}
+
+async function upsertProject(candidate: TrendingCandidate, metadata: RepoMetadata, manual = false): Promise<UpsertedRow> {
+  const source = manual ? "manual" : candidate.source;
   const result = await query<UpsertedRow>(
     `INSERT INTO projects
       (github_id, full_name, owner, name, html_url, description, language,
-       stars, forks, topics, default_branch, pushed_at, trend_rank, stars_gained, source)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+       stars, forks, topics, default_branch, pushed_at, trend_rank, stars_gained,
+       source, sources, is_manual, last_discovered_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::text[],$17,now())
      ON CONFLICT (github_id) DO UPDATE SET
        full_name = EXCLUDED.full_name,
        owner = EXCLUDED.owner,
@@ -37,11 +183,14 @@ async function upsertProject(
        topics = EXCLUDED.topics,
        default_branch = EXCLUDED.default_branch,
        pushed_at = EXCLUDED.pushed_at,
-       trend_rank = EXCLUDED.trend_rank,
-       stars_gained = EXCLUDED.stars_gained,
-       source = EXCLUDED.source,
+       sources = ARRAY(SELECT DISTINCT unnest(projects.sources || EXCLUDED.sources)),
+       is_manual = projects.is_manual OR EXCLUDED.is_manual,
+       source = CASE WHEN projects.is_manual OR EXCLUDED.is_manual THEN 'manual' ELSE projects.source END,
+       trend_rank = COALESCE(EXCLUDED.trend_rank, projects.trend_rank),
+       stars_gained = COALESCE(EXCLUDED.stars_gained, projects.stars_gained),
+       last_discovered_at = now(),
        updated_at = now()
-     RETURNING id, summary_status, summary_generated_at, summary_sections, pushed_at`,
+     RETURNING id, (xmax = 0) AS inserted, summary_status, summary_generated_at, summary_sections, pushed_at`,
     [
       metadata.githubId,
       metadata.fullName,
@@ -57,7 +206,9 @@ async function upsertProject(
       metadata.pushedAt,
       candidate.rank,
       candidate.starsGained,
-      candidate.source,
+      source,
+      [source],
+      manual,
     ],
   );
   return result.rows[0];
@@ -70,109 +221,273 @@ function needsSummary(row: UpsertedRow): boolean {
   return new Date(row.pushed_at).getTime() > new Date(row.summary_generated_at).getTime();
 }
 
-async function queueSummary(project: UpsertedRow, githubId: number): Promise<boolean> {
-  if (!needsSummary(project)) return false;
-  const day = new Date().toISOString().slice(0, 10);
-  const dedupKey = `summary:${githubId}:${project.pushed_at ?? "unknown"}:${day}`;
-  const inserted = await query(
-    `INSERT INTO processing_tasks (project_id, task_type, dedup_key)
-     VALUES ($1, 'summary', $2)
-     ON CONFLICT (dedup_key) DO NOTHING
-     RETURNING id`,
-    [project.id, dedupKey],
+async function summaryBacklog(): Promise<number> {
+  const result = await query<{ count: string }>(
+    "SELECT count(*)::text AS count FROM processing_tasks WHERE task_type = 'summary' AND status IN ('pending', 'running', 'blocked')",
   );
-  if (inserted.rowCount) {
-    await query(
-      `UPDATE projects
-       SET summary_status = 'queued', summary_error = NULL
-       WHERE id = $1 AND summary_status <> 'processing'`,
-      [project.id],
-    );
-    return true;
-  }
-  return false;
+  return Number(result.rows[0]?.count ?? 0);
 }
 
-export async function discoverProjects(): Promise<DiscoveryResult> {
-  const started = Date.now();
-  const errors: string[] = [];
-  const run = await query<{ id: string }>(
-    `INSERT INTO discovery_runs (source, status) VALUES ('trending', 'running') RETURNING id`,
+async function queueSummary(row: UpsertedRow, priority: number): Promise<boolean> {
+  if (!needsSummary(row)) return false;
+  const day = new Date().toISOString().slice(0, 10);
+  const dedupKey = `summary:${row.id}:${iso(row.pushed_at) ?? "unknown"}:${day}`;
+  const inserted = await query<{ id: string }>(
+    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority)
+     VALUES ($1, 'summary', $2, $3)
+     ON CONFLICT (dedup_key) DO UPDATE SET
+       status = 'pending', attempts = 0, lease_until = NULL, last_error = NULL,
+       finished_at = NULL, priority = GREATEST(processing_tasks.priority, EXCLUDED.priority)
+       WHERE processing_tasks.status = 'failed'
+     RETURNING id`,
+    [row.id, dedupKey, Math.round(priority)],
   );
-  const runId = run.rows[0].id;
-
-  let candidates: TrendingCandidate[] = [];
-  let source = "trending";
-  try {
-    candidates = (await fetchTrendingCandidates()).slice(0, 12);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : "Trending collection failed");
-    source = "search";
-  }
-  if (candidates.length === 0) {
-    try {
-      candidates = (await fetchSearchFallback()).slice(0, 12);
-      source = "search";
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : "Search fallback failed");
-    }
-  }
-
-  let upserted = 0;
-  let queued = 0;
-  for (const candidate of candidates) {
-    try {
-      const metadata = await fetchRepoMetadata(candidate.fullName);
-      const project = await upsertProject(candidate, metadata);
-      upserted += 1;
-      if (await queueSummary(project, metadata.githubId)) queued += 1;
-    } catch (error) {
-      errors.push(`${candidate.fullName}: ${error instanceof Error ? error.message : "failed"}`);
-    }
-  }
-
+  if (!inserted.rows[0]) return false;
   await query(
-    `UPDATE discovery_runs
-     SET status = $2, fetched = $3, upserted = $4, queued = $5, errors = $6::jsonb, finished_at = now()
-     WHERE id = $1`,
-    [
-      runId,
-      errors.length ? (upserted ? "partial" : "failed") : "succeeded",
-      candidates.length,
-      upserted,
-      queued,
-      JSON.stringify(errors),
-    ],
+    `UPDATE projects SET summary_status = 'queued', summary_error = NULL
+     WHERE id = $1 AND summary_status <> 'processing'`,
+    [row.id],
   );
+  return true;
+}
 
-  return {
-    source,
-    fetched: candidates.length,
-    upserted,
-    queued,
-    errors,
-    durationMs: Date.now() - started,
+async function queueSummaries(rows: UpsertedRow[], config: DiscoveryConfig): Promise<{ queued: number; deferred: number }> {
+  const pending = await summaryBacklog();
+  let budget = Math.max(0, Math.min(config.summaryBudget, config.maxPendingSummaries - pending));
+  let queued = 0;
+  let deferred = 0;
+  if (budget <= 0) {
+    return { queued: 0, deferred: rows.filter(needsSummary).length };
+  }
+  const scores = await query<{ id: string; recommendation_score: string }>(
+    "SELECT id, recommendation_score::text FROM projects WHERE id = ANY($1::uuid[])",
+    [rows.map((row) => row.id)],
+  );
+  const scoreById = new Map(scores.rows.map((row) => [row.id, Number(row.recommendation_score)]));
+  const ordered = [...rows].sort((a, b) => (scoreById.get(b.id) ?? 0) - (scoreById.get(a.id) ?? 0));
+  for (const row of ordered) {
+    if (budget <= 0) break;
+    if (!needsSummary(row)) continue;
+    if (await queueSummary(row, scoreById.get(row.id) ?? 0)) {
+      queued += 1;
+      budget -= 1;
+    }
+  }
+  deferred += ordered.filter((row) => needsSummary(row)).length - queued;
+
+  if (budget > 0 && rows.length) {
+    const selectedIds = rows.map((row) => row.id);
+    const pending = await query<UpsertedRow>(
+      `SELECT id, false AS inserted, summary_status, summary_generated_at, summary_sections, pushed_at
+       FROM projects
+       WHERE summary_status = 'pending' AND NOT (id = ANY($1::uuid[]))
+       ORDER BY recommendation_score DESC, discovered_at DESC
+       LIMIT $2`,
+      [selectedIds, budget],
+    );
+    for (const row of pending.rows) {
+      if (budget <= 0) break;
+      if (await queueSummary(row, 0)) {
+        queued += 1;
+        budget -= 1;
+      }
+    }
+  }
+  return { queued, deferred };
+}
+
+async function collectSources(config: DiscoveryConfig, seed: number): Promise<{ candidates: TrendingCandidate[]; sources: SourceResult[] }> {
+  const candidates: TrendingCandidate[] = [];
+  const sources: SourceResult[] = [];
+  const add = (name: string, list: TrendingCandidate[]) => {
+    candidates.push(...list);
+    sources.push({ name, fetched: list.length });
   };
+  const failure = (name: string, error: unknown) => {
+    sources.push({ name, fetched: 0, error: error instanceof Error ? error.message : String(error) });
+  };
+
+  try {
+    add("trending", await fetchTrendingCandidates("daily"));
+  } catch (error) {
+    failure("trending", error);
+  }
+  try {
+    add("explore", await fetchExploreCandidates());
+  } catch (error) {
+    failure("explore", error);
+  }
+  try {
+    add("search", await fetchSearchFallback(config.searchPerPage));
+  } catch (error) {
+    failure("search", error);
+  }
+
+  const topics = pickDiscoveryTopics(config.topics, config.searchTopics, seed);
+  if (topics.length) {
+    const topicResults = await mapWithConcurrency(topics, 2, async (topic) => {
+      const since = new Date(Date.now() - 45 * 86_400_000).toISOString().slice(0, 10);
+      const all: TrendingCandidate[] = [];
+      for (let page = 1; page <= config.searchPages; page += 1) {
+        try {
+          const list = await fetchSearchCandidates(
+            `topic:${topic} stars:>=100 fork:false archived:false pushed:>=${since}`,
+            { perPage: config.searchPerPage, page },
+          );
+          all.push(...list);
+        } catch (error) {
+          return { topic, list: all, error: error instanceof Error ? error.message : String(error) };
+        }
+      }
+      return { topic, list: all };
+    });
+    for (const result of topicResults) {
+      if (result.error) failure(`explore:${result.topic}`, result.error);
+      else add(`explore:${result.topic}`, result.list);
+    }
+  }
+
+  const unique = new Map<string, TrendingCandidate>();
+  for (const candidate of candidates) {
+    if (!candidate.fullName || unique.has(candidate.fullName.toLowerCase())) continue;
+    unique.set(candidate.fullName.toLowerCase(), candidate);
+  }
+  return { candidates: [...unique.values()], sources };
+}
+
+async function selectedCandidates(candidates: TrendingCandidate[], limit: number): Promise<TrendingCandidate[]> {
+  if (!candidates.length) return [];
+  const known = await query<{ full_name: string }>("SELECT lower(full_name) AS full_name FROM projects");
+  const knownNames = new Set(known.rows.map((row) => row.full_name));
+  const sourcePriority: Record<string, number> = { trending: 0, explore: 1, search: 2, manual: 3 };
+  return [...candidates]
+    .sort((a, b) => {
+      const knownA = knownNames.has(a.fullName.toLowerCase()) ? 1 : 0;
+      const knownB = knownNames.has(b.fullName.toLowerCase()) ? 1 : 0;
+      return knownA - knownB || (sourcePriority[a.source] ?? 9) - (sourcePriority[b.source] ?? 9) || a.rank - b.rank;
+    })
+    .slice(0, limit);
+}
+
+export async function runDiscoveryTask(payload: { runId?: string }): Promise<void> {
+  if (!payload.runId) throw new Error("Discovery task has no run id");
+  const run = await getDiscoveryRun(payload.runId);
+  if (!run) throw new Error("Discovery run not found");
+  const config = discoveryConfig();
+  await query("UPDATE discovery_runs SET status = 'running', limit_count = $2 WHERE id = $1", [payload.runId, config.candidateLimit]);
+  try {
+    const seed = (await query<{ count: string }>("SELECT count(*)::text AS count FROM discovery_runs WHERE trigger = 'auto'")).rows[0]?.count ?? "1";
+    const { candidates, sources } = await collectSources(config, Number(seed));
+    const selected = await selectedCandidates(candidates, config.candidateLimit);
+    const errors: string[] = sources.filter((source) => source.error).map((source) => `${source.name}: ${source.error}`);
+    const upserted: UpsertedRow[] = [];
+    let added = 0;
+
+    const results = await mapWithConcurrency(selected, config.metadataConcurrency, async (candidate) => {
+      try {
+        const metadata = await fetchRepoMetadata(candidate.fullName);
+        const project = await upsertProject(candidate, metadata);
+        const isNew = project.inserted;
+        await query(
+          `INSERT INTO discovery_events (run_id, project_id, source, rank, stars_gained, is_new)
+           VALUES ($1,$2,$3,$4,$5,$6)
+           ON CONFLICT (run_id, project_id, source) DO NOTHING`,
+          [payload.runId, project.id, candidate.source, candidate.rank, candidate.starsGained, isNew],
+        );
+        return { project, isNew };
+      } catch (error) {
+        errors.push(`${candidate.fullName}: ${error instanceof Error ? error.message : "metadata failed"}`);
+        return null;
+      }
+    });
+    for (const result of results) {
+      if (!result) continue;
+      upserted.push(result.project);
+      if (result.isNew) added += 1;
+    }
+
+    await refreshRecommendationScores();
+    const { queued, deferred } = await queueSummaries(upserted, config);
+    const status: DiscoveryRunView["status"] = errors.length ? (upserted.length ? "partial" : "failed") : "succeeded";
+    await query(
+      `UPDATE discovery_runs
+       SET status = $2, fetched = $3, upserted = $4, added = $5, queued = $6,
+           deferred = $7, sources = $8::jsonb, errors = $9::jsonb, finished_at = now()
+       WHERE id = $1`,
+      [payload.runId, status, selected.length, upserted.length, added, queued, deferred, JSON.stringify(sources), JSON.stringify(errors)],
+    );
+  } catch (error) {
+    await query(
+      `UPDATE discovery_runs SET status = 'failed', finished_at = now(), errors = $2::jsonb WHERE id = $1`,
+      [payload.runId, JSON.stringify([error instanceof Error ? error.message : String(error)])],
+    );
+    throw error;
+  }
+}
+
+export async function runManualDiscoveryTask(payload: ManualPayload): Promise<void> {
+  const parsed = payload.url
+    ? parseGitHubRepositoryUrl(payload.url)
+    : payload.fullName
+      ? parseGitHubRepositoryUrl(`https://github.com/${payload.fullName}`)
+      : null;
+  if (!payload.runId || !parsed) throw new Error("Invalid manual discovery payload");
+  await query("UPDATE discovery_runs SET status = 'running' WHERE id = $1", [payload.runId]);
+  try {
+    const metadata = await fetchRepoMetadata(parsed.fullName);
+    const project = await upsertProject(
+      {
+        fullName: metadata.fullName,
+        owner: metadata.owner,
+        name: metadata.name,
+        description: metadata.description,
+        language: metadata.language,
+        stars: metadata.stars,
+        forks: metadata.forks,
+        starsGained: null,
+        rank: 1,
+        source: "manual",
+      },
+      metadata,
+      true,
+    );
+    const isNew = project.inserted;
+    await query(
+      `INSERT INTO discovery_events (run_id, project_id, source, rank, is_new)
+       VALUES ($1,$2,'manual',1,$3)
+       ON CONFLICT (run_id, project_id, source) DO NOTHING`,
+      [payload.runId, project.id, isNew],
+    );
+    await refreshRecommendationScores();
+    const queued = await queueSummary(project, 100);
+    await query(
+      `UPDATE discovery_runs
+       SET status = 'succeeded', fetched = 1, upserted = 1, added = $2, queued = $3,
+           sources = $4::jsonb, finished_at = now()
+       WHERE id = $1`,
+      [payload.runId, isNew ? 1 : 0, queued ? 1 : 0, JSON.stringify([{ name: "manual", fetched: 1 }])],
+    );
+  } catch (error) {
+    await query(
+      `UPDATE discovery_runs SET status = 'failed', finished_at = now(), errors = $2::jsonb WHERE id = $1`,
+      [payload.runId, JSON.stringify([error instanceof Error ? error.message : String(error)])],
+    );
+    throw error;
+  }
 }
 
 export async function requeueSummary(projectId: string): Promise<boolean> {
-  const result = await query<{ github_id: string; full_name: string }>(
-    "SELECT github_id::text, full_name FROM projects WHERE id = $1",
-    [projectId],
-  );
-  const project = result.rows[0];
-  if (!project) return false;
-  const dedupKey = `summary:${project.github_id}:manual:${Date.now()}`;
+  const result = await query<{ id: string }>("SELECT id FROM projects WHERE id = $1", [projectId]);
+  if (!result.rows[0]) return false;
+  const dedupKey = `summary:${projectId}:manual:${Date.now()}`;
   await query(
-    `INSERT INTO processing_tasks (project_id, task_type, dedup_key)
-     VALUES ($1, 'summary', $2)
+    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority)
+     VALUES ($1, 'summary', $2, 80)
      ON CONFLICT (dedup_key) DO NOTHING`,
     [projectId, dedupKey],
   );
   await query(
-    `UPDATE projects
-     SET summary_status = 'queued', summary_error = NULL
-     WHERE id = $1`,
+    `UPDATE projects SET summary_status = 'queued', summary_error = NULL WHERE id = $1`,
     [projectId],
   );
   return true;

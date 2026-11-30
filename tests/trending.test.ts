@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTrendingHtml } from "../lib/github";
+import { parseExploreHtml, parseTrendingHtml } from "../lib/github";
 
 const fixture = `
 <html><body>
@@ -44,5 +44,33 @@ describe("parseTrendingHtml", () => {
   it("ignores malformed rows instead of inventing repositories", () => {
     const result = parseTrendingHtml(`<article class="Box-row"><h2>broken</h2></article>`);
     expect(result).toEqual([]);
+  });
+});
+
+describe("parseExploreHtml", () => {
+  it("parses Explore repository cards and deduplicates them", () => {
+    const html = `
+      <article>
+        <nav aria-label="Repository menu: acme/rocket"><a href="/acme/rocket">rocket</a></nav>
+        <p>A fast rocket builder.</p>
+        <a href="/acme/rocket/stargazers">1,234</a>
+        <a href="/acme/rocket/forks">56</a>
+      </article>
+      <article>
+        <nav aria-label="Repository menu: acme/rocket"><a href="/acme/rocket">rocket</a></nav>
+      </article>
+      <article>
+        <nav aria-label="Repository menu: labs/parser"><a href="/labs/parser">parser</a></nav>
+        <p>Parser toolkit.</p>
+      </article>
+    `;
+    const result = parseExploreHtml(html);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toMatchObject({ fullName: "acme/rocket", source: "explore", stars: 1234, forks: 56 });
+    expect(result[1].fullName).toBe("labs/parser");
+  });
+
+  it("returns an empty list when the page has no repository cards", () => {
+    expect(parseExploreHtml("<html></html>")).toEqual([]);
   });
 });

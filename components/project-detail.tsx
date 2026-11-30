@@ -38,6 +38,8 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
   const [retryError, setRetryError] = useState<string | null>(null);
 
   const waiting = ["pending", "queued", "processing"].includes(project.summaryStatus);
+  const score = project.recommendationScore > 0 ? Math.round(project.recommendationScore) : null;
+  const reasons = project.recommendationReason?.reasons ?? [];
 
   useEffect(() => {
     if (!waiting) return;
@@ -79,11 +81,12 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
         {t(locale, "backToToday")}
       </Link>
 
-      <header className="mt-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <header className="project-detail-header mt-4 flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="chip chip-accent">{project.source === "search" ? t(locale, "explore") : t(locale, "trending")}</span>
+            {project.isManual ? <span className="chip chip-accent">{t(locale, "manualProject")}</span> : <span className="chip chip-accent">{project.sources.includes("trending") ? t(locale, "trendingSource") : project.sources.includes("explore") ? t(locale, "exploreSource") : t(locale, "searchSource")}</span>}
             {project.trendRank ? <span className="chip mono">#{project.trendRank}</span> : null}
+            {score !== null ? <span className="match-pill"><Sparkles size={11} />{formatNumber(score, locale)}% {t(locale, "match")}</span> : null}
             <StatusBadge status={project.summaryStatus} locale={locale} />
           </div>
           <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight md:text-3xl">
@@ -100,7 +103,7 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <FeedbackButtons projectId={project.id} initial={project.feedback} locale={locale} />
-          <Link href={`/chat/${project.id}`} className="btn">
+          <Link href={`/chat/${project.id}`} className="btn btn-primary">
             <MessageSquare size={15} />
             {t(locale, "chatTitle")}
           </Link>
@@ -113,7 +116,8 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
 
       {project.topics.length ? (
         <div className="mt-4 flex flex-wrap gap-1.5">
-          {project.topics.map((topic) => <span key={topic} dir="ltr" className="chip">{topic}</span>)}
+          {project.topics.slice(0, 10).map((topic) => <span key={topic} dir="ltr" className="chip">{topic}</span>)}
+          {project.topics.length > 10 ? <span className="chip">+{project.topics.length - 10}</span> : null}
         </div>
       ) : null}
 
@@ -195,6 +199,24 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
         </div>
 
         <aside className="space-y-4">
+          {score !== null ? (
+            <div className="surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">{t(locale, "whyRecommended")}</h2>
+                <span className="match-pill"><Sparkles size={11} />{formatNumber(score, locale)}%</span>
+              </div>
+              <div className="mt-3 space-y-2">
+                {reasons.slice(0, 3).map((reason) => <p key={reason} className="text-[11px] leading-5 text-[var(--muted)]">{reason}</p>)}
+              </div>
+              {project.recommendationReason?.matches.length ? (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {project.recommendationReason.matches.map((match) => <span key={match} className="chip" dir="auto">{match}</span>)}
+                </div>
+              ) : null}
+              <p className="mt-3 border-t border-[var(--border)] pt-2 text-[10px] leading-5 text-[var(--muted)]">{t(locale, "personalizationNote")}</p>
+            </div>
+          ) : null}
+
           <div className="surface p-4">
             <h2 className="text-sm font-semibold">{t(locale, "stats")}</h2>
             <dl className="mt-3 space-y-2.5 text-xs">
@@ -203,12 +225,13 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
               <Row label={t(locale, "language")} value={project.language ?? "—"} />
               <Row label={t(locale, "lastUpdated")} value={formatDate(project.pushedAt, locale)} />
               <Row label={t(locale, "discovered")} value={formatDate(project.discoveredAt, locale)} />
+              <Row label={t(locale, "source")} value={project.sources.map((source) => source === "manual" ? t(locale, "manualProject") : source === "explore" ? t(locale, "exploreSource") : source === "search" ? t(locale, "searchSource") : t(locale, "trendingSource")).join(", ")} />
             </dl>
           </div>
 
           <div className="surface p-4">
             <h2 className="text-sm font-semibold">{t(locale, "evidence")}</h2>
-            <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{t(locale, "readmeBased")}</p>
+            <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{t(locale, "readmeBased")} · {t(locale, "sourceReadme")}, GitHub metadata</p>
             <div className="mt-3 space-y-2">
               <a href={project.htmlUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
                 <Code2Icon />
@@ -224,7 +247,7 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
           </div>
 
           <div className="surface p-4 text-xs leading-6 text-[var(--muted)]">
-            <p className="font-semibold text-[var(--text)]">{t(locale, "demoNote")}</p>
+            <p className="font-semibold text-[var(--text)]">{t(locale, "reviewHint")}</p>
           </div>
         </aside>
       </div>

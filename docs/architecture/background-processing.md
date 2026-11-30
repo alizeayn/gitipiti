@@ -48,6 +48,7 @@ Queues (names indicative):
 | Queue | Purpose | Priority |
 |---|---|---|
 | `discovery.run` | Fetch Trending/Explore/Search, record candidates. | P2 |
+| `manual.discovery` | Owner-submitted repository URL through the same pipeline. | P1 |
 | `repo.enrich` | Metadata, README, tree, languages, releases. | P2 |
 | `repo.workspace` | Clone/export/code map. | P1 |
 | `repo.issues` / `repo.pulls` | Delta sync of issues/PRs. | P3 |
@@ -57,7 +58,16 @@ Queues (names indicative):
 | `agent.run` | One project chat turn. | P0 |
 | `cleanup.run` | Eviction, retention, aggregation. | P4 |
 
-### 2.2 Domain state layer
+### 2.2 Implemented Stage 4 worker
+
+The demo currently uses `processing_tasks` instead of pg-boss. It has priority,
+payload JSONB, nullable project IDs for discovery/manual tasks, `SKIP LOCKED`
+claiming, and 5/15-minute leases. Discovery and manual tasks preempt summaries;
+summary tasks are ordered by recommendation score. Discovery uses bounded
+metadata concurrency and a summary budget; see
+[discovery and recommendations](discovery-and-recommendations.md).
+
+### 2.3 Domain state layer
 
 The queue can be lost or rebuilt. The application's durable state is in
 PostgreSQL:

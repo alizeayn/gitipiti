@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ChevronLeft, Loader2, MessageSquare, Square } from "lucide-react";
+import { ArrowDown, ChevronLeft, GitBranch, Loader2, MessageSquare, Settings2, Sparkles, Square } from "lucide-react";
 import type { ChatMessage, ChatProject } from "@/lib/chat";
 import type { Locale, Project } from "@/lib/types";
 import { detectLanguage } from "@/lib/language";
@@ -248,6 +248,33 @@ export function ChatConversation({
 
   return (
     <div className="chat-page">
+      <aside className="chat-sidebar">
+        <Link href="/" className="flex items-center gap-2.5 px-3 py-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent)] text-white">
+            <GitBranch size={16} strokeWidth={2.4} />
+          </span>
+          <span className="text-sm font-semibold tracking-tight">Gitipiti</span>
+        </Link>
+        <div className="mt-4 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">{t(locale, "chatReadyProjects")}</div>
+        <nav className="mt-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2" aria-label={t(locale, "chatReadyProjects")}>
+          {projects.map((item) => (
+            <Link
+              key={item.id}
+              href={`/chat/${item.id}`}
+              className={cn("chat-sidebar-link", item.id === project.id && "chat-sidebar-link-active")}
+            >
+              <MessageSquare size={14} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate" dir="ltr">{item.fullName}</span>
+            </Link>
+          ))}
+          {!projects.length ? <p className="px-2 py-3 text-[11px] leading-5 text-[var(--muted)]">{t(locale, "chatNoPreparedProjects")}</p> : null}
+        </nav>
+        <div className="border-t border-[var(--border)] p-2">
+          <Link href="/chat" className="chat-sidebar-link"><MessageSquare size={14} />{t(locale, "chat")}</Link>
+          <Link href="/settings" className="chat-sidebar-link"><Settings2 size={14} />{t(locale, "settings")}</Link>
+        </div>
+      </aside>
+      <div className="chat-main">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--border)] px-2.5 md:px-5">
         <Link href="/chat" className="icon-btn shrink-0" aria-label={t(locale, "chat")}>
           <ChevronLeft size={18} className="arrow-back" />
@@ -279,6 +306,28 @@ export function ChatConversation({
           <div className="relative min-h-0 flex-1">
             <div ref={scrollRef} className="chat-scroll h-full" onScroll={onScroll}>
               <div className="chat-content">
+                {messages.length === 0 && !pending ? (
+                  <div className="chat-empty">
+                    <span className="chat-empty-icon"><MessageSquare size={22} /></span>
+                    <h2>{t(locale, "chatEmptyTitle")}</h2>
+                    <p>{t(locale, "chatEmptySubtitle")}</p>
+                    <div className="chat-suggestions">
+                      {[t(locale, "chatSuggestion1"), t(locale, "chatSuggestion2"), t(locale, "chatSuggestion3")].map((suggestion) => (
+                        <button
+                          key={suggestion}
+                          type="button"
+                          className="chat-suggestion"
+                          onClick={() => {
+                            setDraft(suggestion);
+                            requestAnimationFrame(() => textareaRef.current?.focus());
+                          }}
+                        >
+                          {suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 {messages.map((message) => <ChatBubble key={message.id} message={message} locale={locale} />)}
                 {pending ? <PendingBubble pending={pending} locale={locale} /> : null}
               </div>
@@ -323,6 +372,7 @@ export function ChatConversation({
           </div>
         </>
       )}
+      </div>
     </div>
   );
 }

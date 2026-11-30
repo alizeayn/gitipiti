@@ -59,10 +59,24 @@ async function main() {
 
   if (projects.length === 0) {
     const discovery = await request("/api/discovery", { method: "POST" });
-    assert(discovery.ok, `discovery returned ${discovery.status}`);
-    const result = (await discovery.json()) as { upserted: number; queued: number };
-    assert(result.upserted > 0, "discovery did not upsert any repositories");
-    console.log(`discovery: ${result.upserted} repositories, ${result.queued} queued`);
+    assert(discovery.status === 202, `discovery returned ${discovery.status}`);
+    const started = (await discovery.json()) as { runId: string; status: string };
+    assert(started.runId, "discovery did not return a run id");
+    console.log(`discovery: queued (${started.runId})`);
+    const discoveryDeadline = Date.now() + 4 * 60_000;
+    type DiscoveryRun = { status: string; added: number; upserted: number };
+    let run: DiscoveryRun | null = null;
+    while (Date.now() < discoveryDeadline) {
+      const response = await request("/api/discovery");
+      assert(response.ok, `discovery status returned ${response.status}`);
+      run = ((await response.json()) as { run: DiscoveryRun | null }).run;
+      if (run && !["queued", "running"].includes(run.status)) break;
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+    }
+    assert(run && !["queued", "running"].includes(run.status), "discovery did not finish within the timeout");
+    assert(run.status === "succeeded" || run.status === "partial", `discovery ended as ${run.status}`);
+    assert(run.upserted > 0, "discovery did not upsert any repositories");
+    console.log(`discovery: ${run.upserted} repositories, ${run.added} new`);
     const refreshed = await request("/api/projects");
     assert(refreshed.ok, "could not fetch projects after discovery");
     projects = ((await refreshed.json()) as { projects: typeof projects }).projects;

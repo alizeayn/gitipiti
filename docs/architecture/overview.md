@@ -3,16 +3,17 @@
 | Field | Value |
 |---|---|
 | Status | Implemented subset; target architecture for review |
-| Stage | Stage 3 |
+| Stage | Stage 4 |
 | Related | [`spec.md`](../../spec.md), [ADRs](decisions/), [implementation status](implementation-status.md), [background processing](background-processing.md), [LLM configuration](llm-configuration.md), [deployment](../operations/deployment.md) |
 
 This document describes the intended system shape at a level that should remain
 stable across implementation stages. Details of individual modules will be added
 as they are built.
 
-> **Current implementation:** the Stage 3 demo implements a working subset
+> **Current implementation:** the Stage 4 demo implements a working subset
 > (custom auth, raw SQL schema, `SKIP LOCKED` worker, isolated Pi Agent,
-> synchronized issue/PR activity). See
+> synchronized issue/PR activity, asynchronous multi-source discovery, and
+> explainable recommendations). See
 > [`implementation-status.md`](implementation-status.md) before assuming a
 > component below is already running; the diagram shows the target shape, with
 > the current queue and data API noted in the text.
@@ -60,7 +61,12 @@ trusted component and must not hold database, GitHub, SSH, or host credentials.
 - The worker handles all long-running and scheduled work.
 - The agent service runs the project-owned Pi runtime in a restricted container.
 - PostgreSQL is the system of record. The current demo queue is
-  `processing_tasks` with `FOR UPDATE SKIP LOCKED`; pg-boss remains the target.
+  `processing_tasks` with `FOR UPDATE SKIP LOCKED` and priority ordering;
+  pg-boss remains the target.
+- Discovery is a durable worker task, not a web request. GitHub metadata is
+  fetched with bounded concurrency; summaries are budgeted and backfilled.
+- Ranking is a pure, explainable feature score with an exploration quota; see
+  [discovery and recommendations](discovery-and-recommendations.md).
 - Filesystem storage holds repositories, sanitized workspaces, and code maps.
 - No Redis in v1; no microservices; no Kubernetes.
 

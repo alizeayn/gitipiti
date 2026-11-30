@@ -1,17 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
-import { discoverProjects } from "@/lib/discovery";
-import { query } from "@/lib/db";
+import { getLatestDiscoveryRun, startDiscovery } from "@/lib/discovery";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
   const unauthorized = await requireApiAuth(request);
   if (unauthorized) return unauthorized;
   try {
-    const result = await discoverProjects();
-    return NextResponse.json(result);
+    const result = await startDiscovery("auto");
+    return NextResponse.json(result, { status: 202 });
   } catch (error) {
     return NextResponse.json(
       {
@@ -28,9 +26,5 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const unauthorized = await requireApiAuth(request);
   if (unauthorized) return unauthorized;
-  const result = await query(
-    `SELECT id, source, status, fetched, upserted, queued, errors, started_at, finished_at
-     FROM discovery_runs ORDER BY started_at DESC LIMIT 1`,
-  );
-  return NextResponse.json({ run: result.rows[0] ?? null });
+  return NextResponse.json({ run: await getLatestDiscoveryRun() });
 }

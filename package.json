@@ -1,6 +1,6 @@
 {
   "name": "gitipiti",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Personal GitHub intelligence and contribution discovery workbench",
   "type": "module",
@@ -15,7 +15,8 @@
     "discover": "tsx scripts/discover.ts",
     "smoke": "tsx scripts/smoke.ts",
     "smoke:chat": "tsx scripts/smoke-chat.ts",
-    "agent": "tsx agent/index.ts"
+    "agent": "tsx agent/index.ts",
+    "smoke:discovery": "tsx scripts/smoke-discovery.ts"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.7.0",

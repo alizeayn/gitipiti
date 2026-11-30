@@ -19,8 +19,9 @@ export function ThemeToggle({ label }: { label: string }) {
     document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem("gitipiti-theme", next);
+      document.cookie = `gitipiti_theme=${next}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
     } catch {
-      // localStorage can be unavailable in private modes.
+      // Storage/cookies can be unavailable in private modes.
     }
   }
 

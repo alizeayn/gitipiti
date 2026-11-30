@@ -13,22 +13,24 @@ rules.
 
 ## 0. Current project state
 
-- **Stage 3 — First-class chat and synchronized repository activity (demo live).**
+- **Stage 4 — Scale-ready discovery, manual intake, personalization, and product UI (demo live).**
 - The project specification is [`spec.md`](spec.md); the implemented-vs-target
   status is in [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md).
 - A working demo is deployed on a private temporary host. The hostname is
   configured through environment variables and must not be hard-coded in the
   public repository or documentation.
-- Implemented: Next.js dashboard, single-owner auth, GitHub Trending discovery,
-  bilingual MiMo V2.6 Flash summaries, project detail/feedback, encrypted
-  owner-managed LLM settings, durable task worker, repository snapshot
-  preparation, issue/PR synchronization into PostgreSQL, an isolated Pi Agent
-  service with read-only workspace tools and an authenticated activity data API,
-  first-class `/chat` and immersive project conversations with citations,
+- Implemented: Next.js dashboard, single-owner auth, asynchronous Trending +
+  Explore + topic/search discovery with bounded concurrency, manual repository
+  intake, bilingual MiMo V2.6 Flash summaries, explainable personalized ranking
+  with exploration, project detail/feedback, encrypted owner-managed LLM
+  settings, durable task worker, repository snapshot preparation, issue/PR
+  synchronization into PostgreSQL, an isolated Pi Agent service with read-only
+  workspace tools and an authenticated activity data API, first-class `/chat`
+  with a desktop sidebar and immersive project conversations with citations,
   mobile/RTL shell, Docker Compose isolation, health endpoint, unit +
   HTTP/smoke-chat tests.
-- Not yet implemented: Explore topics, star-velocity snapshots, personalized
-  ranking, Drizzle migrations, pg-boss, Better Auth, PWA offline, full E2E/
+- Not yet implemented: scheduled discovery runs, historical star-velocity
+  snapshots, Drizzle migrations, pg-boss, Better Auth, PWA offline, full E2E/
   visual/agent eval suite.
 - The GitHub repository is <https://github.com/alizeayn/gitipiti>.
 - `reports/` and the original requirements brief are intentionally excluded

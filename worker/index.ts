@@ -4,6 +4,8 @@ import { fetchReadme, fetchTopLevelPaths } from "../lib/github";
 import { generateSummary } from "../lib/summary";
 import { getModelForPurpose } from "../lib/settings";
 import { prepareWorkspace, WorkspaceError } from "../lib/workspace";
+import { runDiscoveryTask, runManualDiscoveryTask } from "../lib/discovery";
+import { refreshRecommendationScores } from "../lib/recommendation-store";
 import { LlmError } from "../lib/llm";
 import type { Project } from "../lib/types";
 
@@ -17,8 +19,9 @@ try {
 
 type TaskRow = {
   id: string;
-  project_id: string;
+  project_id: string | null;
   task_type: string;
+  payload: Record<string, unknown>;
   attempts: number;
   max_attempts: number;
 };
@@ -38,6 +41,10 @@ async function resetStuckTasks() {
      WHERE summary_status = 'processing'
        AND id IN (SELECT project_id FROM processing_tasks WHERE status = 'pending' AND task_type = 'summary')`,
   );
+  await getPool().query(
+    `UPDATE processing_tasks SET status = 'failed', finished_at = now()
+     WHERE status = 'pending' AND attempts >= max_attempts`,
+  );
 }
 
 async function claimTask(): Promise<TaskRow | null> {
@@ -45,10 +52,10 @@ async function claimTask(): Promise<TaskRow | null> {
   try {
     await client.query("BEGIN");
     const result = await client.query<TaskRow>(
-      `SELECT id, project_id, task_type, attempts, max_attempts
+      `SELECT id, project_id, task_type, payload, attempts, max_attempts
        FROM processing_tasks
        WHERE status = 'pending' AND attempts < max_attempts
-       ORDER BY created_at ASC
+       ORDER BY priority DESC, created_at ASC
        FOR UPDATE SKIP LOCKED
        LIMIT 1`,
     );
@@ -57,10 +64,11 @@ async function claimTask(): Promise<TaskRow | null> {
       await client.query("COMMIT");
       return null;
     }
+    const lease = ["discovery", "manual", "workspace"].includes(task.task_type) ? "15 minutes" : "5 minutes";
     await client.query(
       `UPDATE processing_tasks
        SET status = 'running', attempts = attempts + 1, started_at = now(),
-           lease_until = now() + interval '5 minutes', last_error = NULL
+           lease_until = now() + interval '${lease}', last_error = NULL
        WHERE id = $1`,
       [task.id],
     );
@@ -101,8 +109,14 @@ async function loadProject(id: string): Promise<Project | null> {
     trendRank: row.trend_rank,
     starsGained: row.stars_gained,
     source: row.source,
+    sources: row.sources ?? [row.source],
+    isManual: Boolean(row.is_manual),
     discoveredAt: row.discovered_at?.toISOString?.() ?? row.discovered_at,
+    lastDiscoveredAt: row.last_discovered_at?.toISOString?.() ?? row.last_discovered_at,
     updatedAt: row.updated_at?.toISOString?.() ?? row.updated_at,
+    recommendationScore: Number(row.recommendation_score ?? 0),
+    recommendationReason: row.recommendation_reason,
+    recommendationUpdatedAt: row.recommendation_updated_at?.toISOString?.() ?? row.recommendation_updated_at,
     summaryStatus: row.summary_status,
     summaryModel: row.summary_model,
     summarySections: row.summary_sections,
@@ -112,17 +126,37 @@ async function loadProject(id: string): Promise<Project | null> {
   };
 }
 
+async function completeTask(taskId: string) {
+  await getPool().query(
+    `UPDATE processing_tasks SET status = 'succeeded', finished_at = now(), lease_until = NULL, last_error = NULL WHERE id = $1`,
+    [taskId],
+  );
+}
+
 async function processTask(task: TaskRow) {
   log("task.started", { taskId: task.id, projectId: task.project_id, type: task.task_type, attempt: task.attempts });
+
+  if (task.task_type === "discovery") {
+    await runDiscoveryTask(task.payload as { runId?: string });
+    await completeTask(task.id);
+    log("discovery.succeeded", { taskId: task.id });
+    return;
+  }
+
+  if (task.task_type === "manual") {
+    await runManualDiscoveryTask(task.payload as { runId?: string; fullName?: string; url?: string });
+    await completeTask(task.id);
+    log("manual.succeeded", { taskId: task.id });
+    return;
+  }
+
+  if (!task.project_id) throw new Error("Project task has no project id");
   const project = await loadProject(task.project_id);
   if (!project) throw new Error("Project not found");
 
   if (task.task_type === "workspace") {
     const workspace = await prepareWorkspace(project);
-    await getPool().query(
-      `UPDATE processing_tasks SET status = 'succeeded', finished_at = now(), lease_until = NULL, last_error = NULL WHERE id = $1`,
-      [task.id],
-    );
+    await completeTask(task.id);
     log("workspace.succeeded", { taskId: task.id, projectId: task.project_id, size: workspace.size, revision: workspace.revision });
     return;
   }
@@ -150,12 +184,8 @@ async function processTask(task: TaskRow) {
      WHERE id = $1`,
     [task.project_id, model, JSON.stringify(summary)],
   );
-  await getPool().query(
-    `UPDATE processing_tasks
-     SET status = 'succeeded', finished_at = now(), lease_until = NULL, last_error = NULL
-     WHERE id = $1`,
-    [task.id],
-  );
+  await completeTask(task.id);
+  await refreshRecommendationScores();
   log("task.succeeded", { taskId: task.id, projectId: task.project_id, model });
 }
 
@@ -164,7 +194,7 @@ async function failTask(task: TaskRow, error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   const blocked = category === "auth_invalid" || category === "quota_exhausted" || category === "missing_key";
   const permanent = category === "too_large" || category === "quota";
-  const exhausted = permanent || task.attempts >= task.max_attempts;
+  const exhausted = permanent || task.attempts + 1 >= task.max_attempts;
   const nextStatus = blocked ? "blocked" : exhausted ? "failed" : "pending";
 
   await getPool().query(
@@ -173,10 +203,17 @@ async function failTask(task: TaskRow, error: unknown) {
      WHERE id = $1`,
     [task.id, nextStatus, `${category}: ${message}`.slice(0, 1000)],
   );
-  if (task.task_type === "summary") {
+  if (task.project_id && task.task_type === "summary") {
     await getPool().query(
       `UPDATE projects SET summary_status = $2, summary_error = $3 WHERE id = $1`,
       [task.project_id, blocked ? "blocked" : exhausted ? "failed" : "queued", `${category}: ${message}`.slice(0, 1000)],
+    );
+  }
+  const runId = typeof task.payload?.runId === "string" ? task.payload.runId : null;
+  if (runId && (task.task_type === "discovery" || task.task_type === "manual")) {
+    await getPool().query(
+      `UPDATE discovery_runs SET status = 'failed', finished_at = now(), errors = errors || $2::jsonb WHERE id = $1 AND status <> 'succeeded'`,
+      [runId, JSON.stringify([`${category}: ${message}`.slice(0, 1000)])],
     );
   }
   log("task.failed", { taskId: task.id, projectId: task.project_id, type: task.task_type, category, nextStatus, message });
@@ -185,6 +222,7 @@ async function failTask(task: TaskRow, error: unknown) {
 async function main() {
   await ensureSchema();
   await resetStuckTasks();
+  await refreshRecommendationScores();
   log("worker.ready", { concurrency: 1 });
   let running = true;
   process.on("SIGTERM", () => {

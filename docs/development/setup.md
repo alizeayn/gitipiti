@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 3 demo; evolving |
+| Status | Stage 4 demo; evolving |
 | Related | [`AGENT.md`](../../AGENT.md), [`spec.md`](../../spec.md), [`deployment.md`](../operations/deployment.md) |
 
 This document describes the currently implemented demo, not only the target
@@ -46,6 +46,12 @@ LLM_AGENT_THINKING_LEVEL=medium
 AGENT_INTERNAL_URL=http://localhost:8081
 AGENT_INTERNAL_TOKEN=<random internal token>
 DATA_API_URL=http://localhost:3000
+DISCOVERY_CANDIDATE_LIMIT=120
+DISCOVERY_METADATA_CONCURRENCY=4
+DISCOVERY_SUMMARY_BUDGET=20
+DISCOVERY_MAX_PENDING_SUMMARIES=120
+DISCOVERY_SEARCH_TOPICS=4
+DISCOVERY_MIN_INTERVAL_SECONDS=20
 ```
 
 The web app and the local agent share `AGENT_INTERNAL_TOKEN`. The agent uses
@@ -101,7 +107,7 @@ be replaced by reviewed Drizzle migrations.
 
 ```bash
 pnpm dev        # Next.js on http://localhost:3000
-pnpm worker     # summary, workspace preparation, and activity-sync worker
+pnpm worker     # discovery, summary, workspace preparation, and activity-sync worker
 pnpm agent      # isolated Pi Agent service on :8080 (or AGENT_PORT)
 ```
 
@@ -133,13 +139,15 @@ pnpm test
 pnpm build
 SMOKE_BASE_URL=http://localhost:3000 pnpm smoke
 SMOKE_BASE_URL=http://localhost:3000 pnpm smoke:chat
+SMOKE_BASE_URL=http://localhost:3000 pnpm smoke:discovery
 ```
 
 The smoke test verifies health, auth guard, bad-password rejection, login,
 discovery, summary availability, bilingual content, feedback, and masked
 settings. `smoke:chat` verifies workspace preparation, streamed agent output,
-path:line citations, and message persistence. Both require
-`DEMO_OWNER_PASSWORD`.
+path:line citations, and message persistence. `smoke:discovery` verifies async
+discovery, source counts, project growth, and invalid manual URL rejection. All
+require `DEMO_OWNER_PASSWORD`.
 
 Unit tests cover:
 
@@ -151,7 +159,11 @@ Unit tests cover:
 - workspace tools, including path-traversal rejection and preference for the
   authenticated internal issue data API;
 - Markdown rendering of language-labeled code, GFM tables, RTL direction, and
-  raw-HTML sanitization.
+  raw-HTML sanitization;
+- GitHub repository URL validation;
+- discovery configuration clamping, topic rotation, and bounded concurrency;
+- recommendation profile construction, balanced exploration, and dislike
+  behavior.
 
 Playwright E2E/visual tests and a formal agent evaluation harness are still to be
 added.
@@ -196,11 +208,13 @@ These are intentional for the current demo and are tracked in the report:
 | Auth | Single-owner password, signed HttpOnly cookie, scrypt hash | Better Auth with DB sessions, optional GitHub OAuth |
 | ORM/migrations | Raw SQL schema created idempotently at startup | Drizzle schema + reviewed migrations |
 | Queue | `processing_tasks` + `FOR UPDATE SKIP LOCKED` worker | pg-boss execution + durable task projection |
+| Discovery | Async Trending/Explore/topic Search with bounded worker metadata concurrency and summary budget | Scheduled incremental sync with rate-limit governor and historical snapshots |
+| Recommendations | Explainable feature scorer with explicit exploration | Optional learned ranker behind the same explanation contract |
 | Pi Agent | Isolated container with read-only workspace tools and an authenticated activity data API | Per-project ephemeral sandboxes for private/multi-user use |
 | Discovery sources | GitHub Trending + Search fallback | Trending + Explore + Search with full snapshots |
 | i18n | Cookie-based EN/FA with explicit direction | next-intl routing, catalogs, full test suite |
 | PWA | Manifest/icon only | Serwist service worker, offline shell |
-| Tests | 25 unit tests + HTTP smoke + smoke-chat | Integration/E2E/visual/agent evals |
+| Tests | 47 unit tests + HTTP/chat/discovery smoke | Integration/E2E/visual/agent evals |
 
 Do not treat the demo shortcuts as the final architecture; the target remains
 [`spec.md`](../../spec.md).

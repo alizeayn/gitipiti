@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document status | Draft v0.6 — Stage 3 demo implementation |
-| Project stage | Stage 3 — first-class chat and synchronized repository activity |
+| Document status | Draft v0.7 — Stage 4 demo implementation |
+| Project stage | Stage 4 — scale-ready discovery, manual intake, personalization, and product UI |
 | Last updated | 2026-11-30 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
@@ -3096,7 +3096,26 @@ be replaced without application changes.
 - Smoke-chat test covering workspace preparation, streamed answer, citations,
   and persistence.
 
-### Chat-first-class demo additions (current)
+### Scale discovery and personalization demo additions (current)
+
+- Asynchronous discovery tasks with a bounded candidate limit (120 default,
+  400 maximum), metadata concurrency, source rotation, incremental
+  new-candidate priority, and durable `discovery_runs`/`discovery_events`.
+- GitHub Explore adapter and rotating topic search in addition to Trending and
+  the rising-repository Search fallback.
+- Manual repository intake by URL; it creates a discovery run and goes through
+  the same metadata, summary, and activity pipeline.
+- Summary backpressure: a per-run summary budget and a pending-summary ceiling,
+  with priority-ordered durable summary tasks.
+- Explainable feature-based recommendation scores from language, topics,
+  description and summary keywords, likes/dislikes, quality, freshness, and
+  trending signal, plus an interleaved exploration quota so unfamiliar stacks
+  remain visible.
+- Redesigned Discover feed, taste card, discovery status, project cards, manual
+  add dialog, project detail insight, and a desktop chat sidebar with suggested
+  prompts.
+
+### Chat-first-class demo additions
 
 - First-class chat navigation: a bottom-nav Chat tab, `/chat` landing page with a
   searchable project switcher, and an immersive `/chat/[id]` conversation; the
@@ -3129,3 +3148,4 @@ be replaced without application changes.
 | 2026-11-30 | 0.4 | Stage 2 isolated agent, workspace preparation, project chat, citations, and deployment updates. |
 | 2026-11-30 | 0.5 | Full-screen chat, progress milestones, issue/PR context tools, abort/persistence hardening, and language fixes. |
 | 2026-11-30 | 0.6 | First-class chat routes, synchronized issue/PR data layer, authenticated agent data API, Markdown/code/table rendering, and scroll reliability. |
+| 2026-11-30 | 0.7 | Async scaled discovery, Explore/topic sources, manual repository intake, explainable personalization with exploration, and the polished Discover/chat UX. |

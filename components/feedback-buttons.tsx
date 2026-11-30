@@ -11,11 +11,13 @@ export function FeedbackButtons({
   initial,
   locale,
   compact = false,
+  onChanged,
 }: {
   projectId: string;
   initial: "like" | "dislike" | null;
   locale: Locale;
   compact?: boolean;
+  onChanged?: (value: "like" | "dislike" | null) => void;
 }) {
   const [value, setValue] = useState(initial);
   const [error, setError] = useState(false);
@@ -34,6 +36,7 @@ export function FeedbackButtons({
           body: JSON.stringify({ value: nextValue }),
         });
         if (!response.ok) throw new Error("feedback failed");
+        onChanged?.(nextValue);
       } catch {
         setValue(previous);
         setError(true);

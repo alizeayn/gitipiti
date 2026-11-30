@@ -23,6 +23,22 @@ export type SummaryStatus =
   | "blocked"
   | "failed";
 
+export type RecommendationComponentScores = {
+  affinity: number;
+  exploration: number;
+  quality: number;
+  freshness: number;
+  trending: number;
+};
+
+export type RecommendationInsight = {
+  score: number;
+  components: RecommendationComponentScores;
+  reasons: string[];
+  matches: string[];
+  explorationSlot: boolean;
+};
+
 export type Project = {
   id: string;
   githubId: number;
@@ -40,8 +56,14 @@ export type Project = {
   trendRank: number | null;
   starsGained: number | null;
   source: string;
+  sources: string[];
+  isManual: boolean;
   discoveredAt: string;
+  lastDiscoveredAt: string | null;
   updatedAt: string;
+  recommendationScore: number;
+  recommendationReason: RecommendationInsight | null;
+  recommendationUpdatedAt: string | null;
   summaryStatus: SummaryStatus;
   summaryModel: string | null;
   summarySections: SummarySections | null;
@@ -57,6 +79,23 @@ export type DiscoveryResult = {
   queued: number;
   errors: string[];
   durationMs: number;
+};
+
+export type DiscoveryRunView = {
+  id: string;
+  source: string;
+  trigger: string;
+  status: "queued" | "running" | "succeeded" | "partial" | "failed";
+  fetched: number;
+  upserted: number;
+  added: number;
+  queued: number;
+  deferred: number;
+  limitCount: number;
+  sources: Array<{ name: string; fetched: number; error?: string }>;
+  errors: string[];
+  startedAt: string;
+  finishedAt: string | null;
 };
 
 export type LlmSettingsView = {
