@@ -25,8 +25,21 @@ CMD ["node", "server.js"]
 
 FROM deps AS worker
 ENV NODE_ENV=production
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /app/lib ./lib
 COPY --from=builder /app/worker ./worker
 COPY --from=builder /app/tsconfig.json ./
 USER node
 CMD ["./node_modules/.bin/tsx", "worker/index.ts"]
+
+FROM deps AS agent
+ENV NODE_ENV=production
+ENV PI_OFFLINE=1
+ENV PI_SKIP_VERSION_CHECK=1
+ENV PI_CODING_AGENT_DIR=/data/agent
+ENV AGENT_PORT=8080
+COPY --from=builder /app/agent ./agent
+COPY --from=builder /app/tsconfig.json ./
+USER node
+EXPOSE 8080
+CMD ["./node_modules/.bin/tsx", "agent/index.ts"]

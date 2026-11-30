@@ -66,6 +66,21 @@ services:
     networks:
       - internal
 
+  runtime-init:
+    image: alpine:3.20
+    user: "0:0"
+    command: ["sh", "-c", "mkdir -p /data/workspaces /data/sessions /data/agent && chown -R 1000:1000 /data/workspaces /data/sessions /data/agent"]
+    volumes:
+      - gitipiti_workspaces:/data/workspaces
+      - gitipiti_agent_sessions:/data/sessions
+      - gitipiti_agent_home:/data/agent
+    restart: "no"
+    mem_limit: 64m
+    cpus: 0.10
+    pids_limit: 32
+    networks:
+      - internal
+
   worker:
     image: ${WORKER_IMAGE:-gitipiti-worker:0.1.0}
     build:
@@ -75,14 +90,63 @@ services:
       - .env.worker
     environment:
       NODE_ENV: production
+      WORKSPACES_DIR: /data/workspaces
       DATABASE_URL: postgres://${POSTGRES_USER:-gitipiti}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gitipiti}
+    volumes:
+      - gitipiti_workspaces:/data/workspaces
     depends_on:
       postgres:
         condition: service_healthy
+      runtime-init:
+        condition: service_completed_successfully
     restart: unless-stopped
     mem_limit: 512m
     cpus: 0.40
     pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - internal
+
+  agent:
+    image: ${AGENT_IMAGE:-gitipiti-agent:0.1.0}
+    build:
+      context: .
+      target: agent
+    env_file:
+      - .env.agent
+    environment:
+      NODE_ENV: production
+      AGENT_PORT: "8080"
+      WORKSPACES_DIR: /data/workspaces
+      AGENT_SESSIONS_DIR: /data/sessions
+      PI_CODING_AGENT_DIR: /data/agent
+      PI_OFFLINE: "1"
+      PI_SKIP_VERSION_CHECK: "1"
+      AGENT_MAX_CONCURRENCY: "1"
+    volumes:
+      - gitipiti_workspaces:/data/workspaces:ro
+      - gitipiti_agent_sessions:/data/sessions
+      - gitipiti_agent_home:/data/agent
+    depends_on:
+      runtime-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    mem_limit: 640m
+    cpus: 0.60
+    pids_limit: 192
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -101,3 +165,6 @@ networks:
 
 volumes:
   gitipiti_pgdata:
+  gitipiti_workspaces:
+  gitipiti_agent_sessions:
+  gitipiti_agent_home:

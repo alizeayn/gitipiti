@@ -13,7 +13,7 @@ rules.
 
 ## 0. Current project state
 
-- **Stage 1 — Foundation and early demo (partial).**
+- **Stage 2 — Isolated Pi Agent and code-grounded project chat (demo live).**
 - The project specification is [`spec.md`](spec.md); the implemented-vs-target
   status is in [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md).
 - A working demo is deployed on a private temporary host. The hostname is
@@ -21,10 +21,12 @@ rules.
   public repository or documentation.
 - Implemented: Next.js dashboard, single-owner auth, GitHub Trending discovery,
   bilingual MiMo V2.6 Flash summaries, project detail/feedback, encrypted
-  owner-managed LLM settings, durable `processing_tasks` worker, mobile/RTL
-  shell, Docker Compose isolation, health endpoint, unit + HTTP smoke tests.
-- Not yet implemented: isolated Pi Agent chat/code investigation, Explore
-  topics, Drizzle migrations, pg-boss, Better Auth, PWA offline, full E2E/
+  owner-managed LLM settings, durable task worker, repository snapshot
+  preparation, an isolated Pi Agent service with read-only workspace tools,
+  project-scoped streaming chat with citations, mobile/RTL shell, Docker Compose
+  isolation, health endpoint, unit + HTTP/smoke-chat tests.
+- Not yet implemented: Explore topics, star-velocity snapshots, personalized
+  ranking, Drizzle migrations, pg-boss, Better Auth, PWA offline, full E2E/
   visual/agent eval suite.
 - The GitHub repository is <https://github.com/alizeayn/gitipiti>.
 - `reports/` and the original requirements brief are intentionally excluded
@@ -316,6 +318,13 @@ without the command and outcome.
 
 - The agent is a separate, least-privilege container. Never run it in the web
   process, never mount host `~/.pi`, and never give it database/GitHub tokens.
+- Repository snapshots are prepared by the worker into a shared workspace
+  volume, exported without `.git`, and mounted read-only into the agent.
+- Agent sessions live in a separate volume. The agent must not be able to read
+  another project's session or workspace; tools are bound to one workspace root.
+- Chat messages are persisted in PostgreSQL with role, language, citations, and
+  model metadata; the Pi session file is an execution cache, not the canonical
+  history.
 - Use a project-owned, pinned Pi package; no global binary.
 - Load no repository extensions, skills, prompts, themes, or context files.
 - Read-only tools only. No bash/edit/write/codemode/MCP.

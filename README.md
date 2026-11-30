@@ -11,21 +11,23 @@ actually matter.
 
 ## Status
 
-**Stage 1 — Foundation and early demo (partial).**
-A working demo is deployed on a private temporary host. It includes:
+**Stage 2 — Isolated Pi Agent and code-grounded project chat (demo live).**
+The app now includes:
 - single-owner authentication;
 - GitHub Trending discovery with a Search API fallback;
 - bilingual English/Persian project summaries generated with OpenCode Go +
   MiMo V2.6 Flash;
 - project detail pages, feedback, mobile-first layout, light/dark themes;
 - owner-managed LLM API key and per-purpose model settings (encrypted at rest);
-- a durable background summary worker with retry/blocked-provider states.
+- a durable background worker for summaries and repository snapshots;
+- a dedicated, isolated Pi Agent service with read-only workspace tools,
+  project-scoped chat sessions, streaming answers, and path:line citations.
 
-Still incomplete: the isolated Pi Agent chat/code investigation, Explore
-topics, Drizzle migrations, pg-boss, Better Auth, PWA offline support, and the
-full E2E/visual test suite. See the private `reports/` directory for the detailed
-stage report. The temporary deployment hostname is intentionally not recorded in
-this public repository.
+Still incomplete: Explore topics, star-velocity snapshots, personalized ranking,
+Drizzle migrations, pg-boss, Better Auth, PWA offline support, and the full
+Playwright/agent-eval suite. See the private `reports/` directory for the
+detailed stage report. The temporary deployment hostname is intentionally not
+recorded in this public repository.
 
 ## What the product will do
 
@@ -37,7 +39,8 @@ this public repository.
 - **Project-scoped chat** — a dedicated conversation and memory per project,
   grounded in the repository's actual code, issues, pull requests, and commits.
 - **Code investigation** — an isolated Pi Agent runtime that reads the real
-  source instead of relying on model memory or stale summaries.
+  source instead of relying on model memory or stale summaries, with read-only
+  workspace tools and path:line citations.
 - **Personalization** — like/dislike feedback and a transparent,
   explainable recommendation score that improves over time.
 - **Contribution opportunities** — identify promising projects and concrete
@@ -58,9 +61,9 @@ this public repository.
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 | Proposed |
 | Backend | Next.js route handlers + TypeScript domain packages + worker service | Proposed |
 | Database | PostgreSQL 18, Drizzle ORM, pg-boss job queue | Proposed |
-| Agent runtime | Project-owned, container-isolated Pi Agent (pinned npm package) | Proposed |
+| Agent runtime | Project-owned, container-isolated Pi Agent (pinned npm package) | Implemented demo |
 | LLM | OpenCode Go; default model MiMo V2.6 Flash (`mimo-v2.6-flash`) | Implemented demo |
-| Agent | Pi Agent, thinking level `medium`, project-owned container | Next stage |
+| Agent | Pi Agent in a dedicated container, read-only workspace tools, thinking level `medium` | Implemented |
 | Auth | Single-owner password/session now; Better Auth planned | Implemented demo |
 | Deployment | Docker Compose on the shared test server, isolated network/volumes, resource limits, existing nginx | Proposed |
 | PWA | Serwist + Next.js manifest | Proposed |
@@ -107,6 +110,7 @@ See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
 - [Internationalization and RTL guidelines](docs/i18n/rtl-guidelines.md)
 - [Mobile UX guidelines](docs/ui/mobile-ux.md)
 - [Deployment and operations](docs/operations/deployment.md)
+- [Implementation status](docs/architecture/implementation-status.md)
 
 ## Development
 

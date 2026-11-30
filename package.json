@@ -1,6 +1,6 @@
 {
   "name": "gitipiti",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "private": true,
   "description": "Personal GitHub intelligence and contribution discovery workbench",
   "type": "module",
@@ -13,9 +13,12 @@
     "worker": "tsx worker/index.ts",
     "db:init": "tsx scripts/init-db.ts",
     "discover": "tsx scripts/discover.ts",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "smoke:chat": "tsx scripts/smoke-chat.ts",
+    "agent": "tsx agent/index.ts"
   },
   "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
     "@fontsource-variable/inter": "5.3.0",
     "cheerio": "1.2.0",
     "clsx": "2.1.1",
@@ -25,7 +28,11 @@
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "rehype-sanitize": "6.0.0",
+    "remark-gfm": "4.0.1",
     "tailwind-merge": "3.7.1",
+    "typebox": "1.3.27",
     "zod": "4.6.7"
   },
   "devDependencies": {

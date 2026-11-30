@@ -148,6 +148,8 @@ Rules:
 
 ### Chat
 
+- Every chat message stores its language; the UI renders its base direction from
+  that metadata. Legacy messages without metadata use script detection.
 - Message container direction comes from the message language.
 - User/assistant alignment can follow the locale, but content direction follows
   the message language.

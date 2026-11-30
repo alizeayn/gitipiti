@@ -3,6 +3,7 @@ import { getPool, ensureSchema } from "../lib/db";
 import { fetchReadme, fetchTopLevelPaths } from "../lib/github";
 import { generateSummary } from "../lib/summary";
 import { getModelForPurpose } from "../lib/settings";
+import { prepareWorkspace, WorkspaceError } from "../lib/workspace";
 import { LlmError } from "../lib/llm";
 import type { Project } from "../lib/types";
 
@@ -17,6 +18,7 @@ try {
 type TaskRow = {
   id: string;
   project_id: string;
+  task_type: string;
   attempts: number;
   max_attempts: number;
 };
@@ -34,7 +36,7 @@ async function resetStuckTasks() {
   await getPool().query(
     `UPDATE projects SET summary_status = 'queued'
      WHERE summary_status = 'processing'
-       AND id IN (SELECT project_id FROM processing_tasks WHERE status = 'pending')`,
+       AND id IN (SELECT project_id FROM processing_tasks WHERE status = 'pending' AND task_type = 'summary')`,
   );
 }
 
@@ -43,7 +45,7 @@ async function claimTask(): Promise<TaskRow | null> {
   try {
     await client.query("BEGIN");
     const result = await client.query<TaskRow>(
-      `SELECT id, project_id, attempts, max_attempts
+      `SELECT id, project_id, task_type, attempts, max_attempts
        FROM processing_tasks
        WHERE status = 'pending' AND attempts < max_attempts
        ORDER BY created_at ASC
@@ -111,14 +113,24 @@ async function loadProject(id: string): Promise<Project | null> {
 }
 
 async function processTask(task: TaskRow) {
-  log("task.started", { taskId: task.id, projectId: task.project_id, attempt: task.attempts });
+  log("task.started", { taskId: task.id, projectId: task.project_id, type: task.task_type, attempt: task.attempts });
+  const project = await loadProject(task.project_id);
+  if (!project) throw new Error("Project not found");
+
+  if (task.task_type === "workspace") {
+    const workspace = await prepareWorkspace(project);
+    await getPool().query(
+      `UPDATE processing_tasks SET status = 'succeeded', finished_at = now(), lease_until = NULL, last_error = NULL WHERE id = $1`,
+      [task.id],
+    );
+    log("workspace.succeeded", { taskId: task.id, projectId: task.project_id, size: workspace.size, revision: workspace.revision });
+    return;
+  }
+
   await getPool().query(
     `UPDATE projects SET summary_status = 'processing' WHERE id = $1`,
     [task.project_id],
   );
-
-  const project = await loadProject(task.project_id);
-  if (!project) throw new Error("Project not found");
 
   const [readme, paths] = await Promise.all([
     fetchReadme(project.fullName).catch((error) => {
@@ -148,10 +160,11 @@ async function processTask(task: TaskRow) {
 }
 
 async function failTask(task: TaskRow, error: unknown) {
-  const category = error instanceof LlmError ? error.category : "unknown";
+  const category = error instanceof LlmError ? error.category : error instanceof WorkspaceError ? error.code : "unknown";
   const message = error instanceof Error ? error.message : String(error);
   const blocked = category === "auth_invalid" || category === "quota_exhausted" || category === "missing_key";
-  const exhausted = task.attempts >= task.max_attempts;
+  const permanent = category === "too_large" || category === "quota";
+  const exhausted = permanent || task.attempts >= task.max_attempts;
   const nextStatus = blocked ? "blocked" : exhausted ? "failed" : "pending";
 
   await getPool().query(
@@ -160,11 +173,13 @@ async function failTask(task: TaskRow, error: unknown) {
      WHERE id = $1`,
     [task.id, nextStatus, `${category}: ${message}`.slice(0, 1000)],
   );
-  await getPool().query(
-    `UPDATE projects SET summary_status = $2, summary_error = $3 WHERE id = $1`,
-    [task.project_id, blocked ? "blocked" : exhausted ? "failed" : "queued", `${category}: ${message}`.slice(0, 1000)],
-  );
-  log("task.failed", { taskId: task.id, projectId: task.project_id, category, nextStatus, message });
+  if (task.task_type === "summary") {
+    await getPool().query(
+      `UPDATE projects SET summary_status = $2, summary_error = $3 WHERE id = $1`,
+      [task.project_id, blocked ? "blocked" : exhausted ? "failed" : "queued", `${category}: ${message}`.slice(0, 1000)],
+    );
+  }
+  log("task.failed", { taskId: task.id, projectId: task.project_id, type: task.task_type, category, nextStatus, message });
 }
 
 async function main() {

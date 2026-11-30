@@ -515,3 +515,32 @@ html[dir="rtl"] .arrow-ne {
 html[dir="rtl"] .arrow-back {
   transform: scaleX(-1);
 }
+
+.chat-markdown > *:first-child {
+  margin-top: 0;
+}
+
+.chat-markdown > *:last-child {
+  margin-bottom: 0;
+}
+
+.chat-markdown pre code {
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.chat-markdown code {
+  font-family: var(--font-mono);
+}
+
+.chat-markdown table {
+  border-collapse: collapse;
+}
+
+.chat-markdown blockquote {
+  margin: 0.5rem 0;
+  border-inline-start: 3px solid var(--border-strong);
+  padding-inline-start: 0.75rem;
+  color: var(--muted);
+}

@@ -19,6 +19,7 @@ import { direction, t } from "@/lib/i18n";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { StatusBadge } from "@/components/status-badge";
 import { FeedbackButtons } from "@/components/feedback-buttons";
+import { ProjectChat } from "@/components/project-chat";
 
 const sectionKeys = ["overview", "problem", "status", "traction", "stack", "architecture", "contribution"] as const;
 const sectionLabelKeys = {
@@ -99,6 +100,10 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <FeedbackButtons projectId={project.id} initial={project.feedback} locale={locale} />
+          <a href="#project-chat" className="btn">
+            <Sparkles size={15} />
+            {t(locale, "chatTitle")}
+          </a>
           <a href={project.htmlUrl} target="_blank" rel="noreferrer" className="btn">
             <ExternalLink size={15} />
             {t(locale, "openGitHub")}
@@ -223,6 +228,8 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
           </div>
         </aside>
       </div>
+
+      <ProjectChat projectId={project.id} locale={locale} />
     </div>
   );
 }

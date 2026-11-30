@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document status | Draft v0.3 — Stage 1 demo implementation |
-| Project stage | Stage 1 — foundation and early demo (partial) |
+| Document status | Draft v0.4 — Stage 2 demo implementation |
+| Project stage | Stage 2 — isolated Pi Agent and code-grounded chat |
 | Last updated | 2026-11-30 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
@@ -3034,7 +3034,7 @@ change.
 
 ---
 
-## 31. Appendix D — Stage 1 demo implementation notes
+## 31. Appendix D — Stage 1/2 demo implementation notes
 
 The first demo implements a deliberately thin vertical slice. See
 [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md)
@@ -3072,6 +3072,26 @@ The temporary demo hostname is intentionally not recorded in this public
 specification. It is controlled by deployment environment variables so it can
 be replaced without application changes.
 
+### Stage 2 additions
+
+- Dedicated `agent` container with a pinned Pi SDK, own agent directory, own
+  session volume, and a read-only workspace mount.
+- Worker-prepared repository snapshots: shallow public clone, sanitized export
+  without `.git`, size/quota checks, and a shared workspace volume.
+- Custom read-only agent tools confined to one workspace:
+  `read_file`, `search_code`, `list_files`; no bash/edit/write/MCP/extensions.
+- Run-scoped LLM credential passed over the internal network; no database,
+  GitHub, SSH, or host credential in the agent.
+- Project-scoped chat threads and messages in PostgreSQL, streaming SSE,
+  path:line citations, message language metadata, and persisted Pi session
+  files for follow-up memory.
+- Project chat UI on the project page with workspace preparation states,
+  streaming tool activity, stop/retry behavior, mobile composer, and RTL-aware
+  message rendering.
+- `runtime-init` one-shot volume ownership service in Compose.
+- Smoke-chat test covering workspace preparation, streamed answer, citations,
+  and persistence.
+
 ---
 
 ## 32. Change log
@@ -3081,3 +3101,4 @@ be replaced without application changes.
 | 2026-11-30 | 0.1 | Initial specification from the requirements brief; Stage 0 review. |
 | 2026-11-30 | 0.2 | Added MiMo V2.6 Flash defaults, agent thinking level medium, owner-managed LLM settings, mobile-first UX requirements, durable background processing/resume, and shared-server isolation constraints. |
 | 2026-11-30 | 0.3 | Stage 1 demo implementation notes, actual-vs-target status, and deliberate shortcuts. |
+| 2026-11-30 | 0.4 | Stage 2 isolated agent, workspace preparation, project chat, citations, and deployment updates. |

@@ -58,17 +58,19 @@ host. Replacing the domain requires only DNS, the vhost certificate, and the
 Environment files on the server:
 
 - `.env.app` — Compose interpolation (Postgres credentials, port) only.
-- `.env.web` — app/auth/LLM settings; no GitHub token.
-- `.env.worker` — GitHub/LLM/DB settings; no auth session/password hash.
+- `.env.web` — app/auth/LLM settings + internal agent URL/token; no GitHub token.
+- `.env.worker` — GitHub/LLM/DB settings + workspace paths; no auth session/password hash.
+- `.env.agent` — internal API token only. No DB, GitHub, or host credentials.
 
 The demo images were built on the server for the first deployment. This is a
 temporary exception to the "build in CI" rule; move to GHCR before the next
 release and prune the build cache. The app binds `127.0.0.1:3100`; nginx owns
 80/443 and terminates TLS.
 
-The demo does **not** yet include the Pi Agent container. The Compose project has
-postgres, web, and worker only. Add the agent service with the same isolation
-rules before enabling project chat.
+The Stage 2 demo adds an isolated `agent` service and a one-shot `runtime-init`
+service that fixes ownership of the workspace/session/agent volumes. The agent
+has no database/GitHub/host credentials; the worker prepares read-only repository
+snapshots into the shared workspace volume.
 
 ## 3. Isolation model
 
@@ -98,8 +100,9 @@ Suggested limits for the shared test server:
 |---|---|---|---|---|
 | web | 0.30 | 384 MB | 128 | Next.js standalone. |
 | worker | 0.40 | 512 MB | 256 | Background concurrency 2; LLM 1. |
-| agent | 0.60 | 640 MB | 192 | Concurrency 1; no DB/GitHub creds. |
+| agent | 0.60 | 640 MB | 192 | Concurrency 1; no DB/GitHub creds; read-only workspace. |
 | postgres | 0.30 | 320 MB | 128 | Small shared_buffers; project volume. |
+| runtime-init | 0.10 | 64 MB | 32 | One-shot volume ownership. |
 | migrate | 0.20 | 192 MB | 64 | One-shot. |
 | backup | 0.20 | 192 MB | 64 | Profile; short-lived. |
 

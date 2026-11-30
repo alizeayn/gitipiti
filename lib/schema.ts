@@ -89,4 +89,39 @@ CREATE TABLE IF NOT EXISTS llm_calls (
 );
 
 CREATE INDEX IF NOT EXISTS llm_calls_created_idx ON llm_calls (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS project_workspaces (
+  project_id uuid PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'missing',
+  path text,
+  revision text,
+  size_bytes bigint,
+  error text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS chat_threads (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid UNIQUE NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  pi_session_file text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  thread_id uuid NOT NULL REFERENCES chat_threads(id) ON DELETE CASCADE,
+  sequence bigserial NOT NULL,
+  role text NOT NULL CHECK (role IN ('user', 'assistant', 'system', 'tool')),
+  content text NOT NULL,
+  citations jsonb NOT NULL DEFAULT '[]'::jsonb,
+  language text,
+  model text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS language text;
+
+CREATE INDEX IF NOT EXISTS chat_messages_thread_idx
+  ON chat_messages (thread_id, sequence);
 `;

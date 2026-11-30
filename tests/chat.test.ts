@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { buildSystemPrompt, extractCitations } from "../lib/chat";
+import type { Project } from "../lib/types";
+
+const project: Project = {
+  id: "00000000-0000-0000-0000-000000000001",
+  githubId: 1,
+  fullName: "acme/rocket",
+  owner: "acme",
+  name: "rocket",
+  htmlUrl: "https://github.com/acme/rocket",
+  description: "A rocket",
+  language: "TypeScript",
+  stars: 10,
+  forks: 2,
+  topics: [],
+  defaultBranch: "main",
+  pushedAt: null,
+  trendRank: 1,
+  starsGained: 5,
+  source: "trending",
+  discoveredAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  summaryStatus: "ready",
+  summaryModel: "mimo-v2.6-flash",
+  summarySections: null,
+  summaryGeneratedAt: null,
+  summaryError: null,
+  feedback: null,
+};
+
+describe("chat helpers", () => {
+  it("extracts unique path:line citations", () => {
+    const result = extractCitations(
+      "See `README.md:7` and src/core.ts:42, then README.md:7 again. Also https://example.com/x.ts:99",
+    );
+    expect(result).toEqual([
+      { path: "README.md", line: 7 },
+      { path: "src/core.ts", line: 42 },
+    ]);
+  });
+
+  it("does not treat arbitrary URLs as code citations", () => {
+    expect(extractCitations("Visit https://github.com/acme/rocket for details.")).toEqual([]);
+  });
+
+  it("includes project identity, evidence rules, and locale in the prompt", () => {
+    const prompt = buildSystemPrompt(project, "fa");
+    expect(prompt).toContain("acme/rocket");
+    expect(prompt).toContain("path:line");
+    expect(prompt).toContain("Persian");
+    expect(prompt).toContain("read-only");
+    expect(prompt).toContain("Do not write");
+  });
+});

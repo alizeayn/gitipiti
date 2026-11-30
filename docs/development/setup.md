@@ -94,7 +94,8 @@ be replaced by reviewed Drizzle migrations.
 
 ```bash
 pnpm dev        # Next.js on http://localhost:3000
-pnpm worker     # background discovery summary worker
+pnpm worker     # background summary + workspace preparation worker
+pnpm agent      # isolated Pi Agent service on :8080
 ```
 
 Open `/login` and use the password whose hash is in `AUTH_PASSWORD_HASH`.
@@ -105,8 +106,12 @@ curl -X POST http://localhost:3000/api/discovery \
   -H 'Cookie: gitipiti_session=<session>'
 ```
 
-The worker processes one summary task at a time (`mimo-v2.6-flash`, bilingual
-English/Persian). The UI polls and fills in summaries progressively.
+The worker processes one summary or workspace task at a time (`mimo-v2.6-flash`,
+bilingual English/Persian). The UI polls and fills in summaries progressively.
+When you open a project chat for the first time, the worker prepares a shallow
+public clone and exports a sanitized source snapshot for the agent. The agent
+uses only read-only workspace tools and streams its answer with path:line
+citations.
 
 ---
 
@@ -117,21 +122,26 @@ pnpm typecheck
 pnpm test
 pnpm build
 SMOKE_BASE_URL=http://localhost:3000 pnpm smoke
+SMOKE_BASE_URL=http://localhost:3000 pnpm smoke:chat
 ```
 
 The smoke test verifies health, auth guard, bad-password rejection, login,
 discovery, summary availability, bilingual content, feedback, and masked
-settings. It requires `DEMO_OWNER_PASSWORD`.
+settings. `smoke:chat` verifies workspace preparation, streamed agent output,
+path:line citations, and message persistence. Both require
+`DEMO_OWNER_PASSWORD`.
 
 Unit tests cover:
 
 - GitHub Trending HTML parsing and malformed rows;
 - AES-256-GCM credential encryption/decryption, tamper detection, masking;
 - owner password verification;
-- bilingual summary schema validation.
+- bilingual summary schema validation;
+- chat citation extraction and system-prompt rules;
+- workspace tools, including path-traversal rejection.
 
-E2E browser tests, Playwright visual tests, and real-model agent evals are still
-to be added.
+Playwright E2E/visual tests and a formal agent evaluation harness are still to be
+added.
 
 ---
 

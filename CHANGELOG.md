@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] — 2026-11-30
+
+### Added
+
+- Dedicated isolated Pi Agent service with a pinned SDK, own config/session
+  volumes, no database or GitHub credentials, and run-scoped model credentials.
+- Worker-prepared repository snapshots (shallow clone + sanitized export) with
+  size and quota checks, mounted read-only into the agent.
+- Read-only workspace tools (`read_file`, `search_code`, `list_files`) confined
+  to one project workspace; no shell, write, edit, MCP, or extensions.
+- Project-scoped chat threads and messages with streaming SSE, path:line
+  citations, message-language metadata, Pi session persistence, and follow-up
+  memory.
+- Project chat UI with workspace preparation, tool activity, stop/retry, mobile
+  composer, and RTL-aware message rendering.
+- Compose `agent` and `runtime-init` services, private agent networking, and
+  read-only workspace/session separation.
+- `smoke:chat` integration test for workspace preparation, streamed output,
+  citations, and persistence.
+
 ## [0.1.3] — 2026-11-30
 
 ### Fixed
