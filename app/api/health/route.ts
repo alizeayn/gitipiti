@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/lib/db";
+import packageInfo from "@/package.json";
 
 export const runtime = "nodejs";
 
@@ -16,7 +17,7 @@ export async function GET() {
     {
       ok: database === "up",
       service: "gitipiti",
-      version: process.env.npm_package_version ?? "0.1.0",
+      version: packageInfo.version,
       database,
       timestamp: new Date().toISOString(),
       latencyMs: Date.now() - started,

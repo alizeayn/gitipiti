@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] — 2026-11-30
+
+### Fixed
+
+- Health endpoint now reports the package version in the standalone runtime.
+
 ## [0.1.2] — 2026-11-30
 
 ### Changed
