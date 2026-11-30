@@ -1927,11 +1927,13 @@ content.
 
 ### 14.3 Typography
 
-- Persian: a high-quality Persian variable font (Vazirmatn or an approved
-  alternative), self-hosted and subset. Line height 1.8–1.9 for prose, no
-  negative letter-spacing, correct Persian punctuation, and Persian digits in
-  prose/UI (configurable).
-- English: Inter, Geist, or an approved alternative; line height 1.6.
+- Persian: a self-hosted Persian UI face (WOFF, weights 100–950) with
+  `font-display: swap`, an Arabic/Persian `unicode-range`, explicit weights, and
+  Vazirmatn fallback. Line height 1.9 for prose, no negative letter-spacing, no
+  faux synthesis, correct Persian punctuation, and Persian digits in prose/UI
+  (configurable).
+- English: Inter (English font selection intentionally deferred; replace later
+  without touching the Persian stack); line height 1.6.
 - Code: a monospace font with good Latin and Persian fallback coverage; code
   itself remains LTR.
 - Numerals/dates: `Intl.NumberFormat` and `Intl.DateTimeFormat` per locale;

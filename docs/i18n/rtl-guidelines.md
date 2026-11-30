@@ -94,9 +94,24 @@ Code:
 
 | Role | Recommendation |
 |---|---|
-| Persian UI/prose | Vazirmatn variable (or approved equivalent), self-hosted, subset. |
-| English UI/prose | Inter, Geist, or approved equivalent. |
+| Persian UI/prose | Self-hosted Persian UI face, with Vazirmatn as fallback. |
+| English UI/prose | Inter variable (English font selection intentionally deferred; replace later without touching the Persian stack). |
 | Code | A monospace font with Latin + Persian fallback; code remains LTR. |
+
+### Persian font loading rules
+
+- `app/fonts.css` declares the Persian face with `font-display: swap`, explicit
+  numeric weights (100/300/400/600/700/800/900/950), `font-stretch: normal`,
+  and an Arabic/Persian `unicode-range`.
+- The `unicode-range` keeps Latin text on Inter instead of forcing the Persian
+  face onto every glyph. ZWNJ/ZWJ (`U+200C–200D`) and Arabic presentation forms
+  are included.
+- The root layout preloads only Regular/SemiBold/Bold, and only on `fa` pages,
+  so English pages do not download Persian fonts.
+- `font-synthesis: none` prevents faux-bold/italic for Persian. Persian headings
+  explicitly reset negative Latin tracking.
+- If the files are missing, the stack falls back to Vazirmatn and the system UI
+  without a build failure.
 
 Rules:
 

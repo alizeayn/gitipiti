@@ -23,7 +23,7 @@
   --shadow-md: 0 10px 30px -18px rgba(16, 24, 20, 0.35);
   --radius: 18px;
   --font-en: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-fa: "Vazirmatn Variable", "Inter Variable", Tahoma, ui-sans-serif, system-ui, sans-serif;
+  --font-fa: "Gitipiti Persian", "Inter Variable", "Vazirmatn Variable", Tahoma, ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
@@ -79,7 +79,16 @@ body {
 
 html[lang="fa"] body {
   font-family: var(--font-fa);
-  line-height: 1.85;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures contextual;
+  font-synthesis: none;
+  letter-spacing: 0;
+  line-height: 1.9;
+}
+
+/* Persian headings must not inherit Latin negative tracking. */
+html[lang="fa"] :is(h1, h2, h3, h4, h5, h6, .tracking-tight) {
+  letter-spacing: 0;
 }
 
 ::selection {

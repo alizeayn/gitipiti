@@ -43,6 +43,11 @@ uploads/
 logs/
 
 # -----------------------------------------------------------------------------
+# Proprietary Persian font binaries (license confirmation required before publishing)
+# -----------------------------------------------------------------------------
+public/fonts/persian/
+
+# -----------------------------------------------------------------------------
 # Personal material that is not part of the public project
 # -----------------------------------------------------------------------------
 # The original requirements brief is kept locally for traceability.

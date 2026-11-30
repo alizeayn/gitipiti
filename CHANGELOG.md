@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Self-hosted Persian typography with `font-display: swap`, explicit weights, an
+  Arabic/Persian `unicode-range`, per-locale preloading, no faux synthesis, and
+  Vazirmatn fallback.
+- Persian heading tracking reset and 1.9 prose line-height.
+
 ## [0.1.0] — 2026-11-30
 
 ### Added

@@ -43,7 +43,8 @@ this public repository.
 - **Contribution opportunities** — identify promising projects and concrete
   issues where an outside contributor can have a meaningful impact.
 - **Bilingual UI** — English and Persian, with first-class RTL, bidirectional
-  text handling, and typography.
+  text handling, and typography. Persian uses a self-hosted Persian face with
+  Vazirmatn fallback.
 - **Installable PWA** — fast, responsive, offline-capable shell, and a clean
   mobile experience designed for touch, not a compressed desktop layout.
 - **Owner-managed LLM settings** — add or replace the OpenCode Go API key, pick

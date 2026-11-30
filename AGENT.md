@@ -541,8 +541,10 @@ These rules are mandatory:
   `left`/`right` for layout unless intentionally physical (e.g., a chart axis).
 - Use `dir="auto"` only for raw user input, not AI paragraphs.
 - Do not rely on LRM/RLM control characters; use markup.
-- Persian typography: Vazirmatn or approved equivalent, appropriate line
-  height, no negative tracking, Persian punctuation/digits in prose.
+- Persian typography: a self-hosted Persian UI face (WOFF weights 100–950) with
+  Vazirmatn fallback, `font-display: swap`, Arabic/Persian `unicode-range`,
+  per-locale preload of regular/semibold/bold, appropriate line height, no
+  negative tracking, no faux synthesis, Persian punctuation/digits in prose.
 - Test with mixed-language fixtures and visual snapshots in both locales.
 - Every bidi bug fix gets a regression test.
 - Settings, chat, summaries, citations, and errors must work in both directions.

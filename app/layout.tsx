@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/vazirmatn";
+import "./fonts.css";
 import "./globals.css";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { getSessionFromCookies } from "@/lib/auth";
 import { direction, t } from "@/lib/i18n";
 import { getLocale, getTheme } from "@/lib/server-locale";
@@ -12,6 +15,9 @@ export const metadata: Metadata = {
   title: "Gitipiti — GitHub intelligence",
   description: "A personal GitHub discovery and contribution workbench.",
 };
+
+const persianFontDir = path.join(process.cwd(), "public", "fonts", "persian");
+const hasPersianFonts = existsSync(path.join(persianFontDir, "persian-regular.woff"));
 
 const themeScript = `
 (function(){
@@ -40,6 +46,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {locale === "fa" && hasPersianFonts ? (
+          <>
+            <link rel="preload" href="/fonts/persian/persian-regular.woff" as="font" type="font/woff" crossOrigin="anonymous" />
+            <link rel="preload" href="/fonts/persian/persian-semibold.woff" as="font" type="font/woff" crossOrigin="anonymous" />
+            <link rel="preload" href="/fonts/persian/persian-bold.woff" as="font" type="font/woff" crossOrigin="anonymous" />
+          </>
+        ) : null}
       </head>
       <body>
         <SiteHeader locale={locale} authed={authed} />
