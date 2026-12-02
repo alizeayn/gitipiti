@@ -5,7 +5,10 @@ import {
   fetchRepoMetadata,
   fetchSearchCandidates,
   fetchSearchFallback,
+  fetchSearchFreshCandidates,
+  fetchSearchNewCandidates,
   fetchTrendingCandidates,
+  fetchGitHubRateLimit,
   type RepoMetadata,
   type TrendingCandidate,
 } from "./github";
@@ -21,6 +24,7 @@ type RunRow = {
   fetched: number;
   upserted: number;
   added: number;
+  refreshed: number;
   queued: number;
   deferred: number;
   limit_count: number;
@@ -56,6 +60,7 @@ function mapRun(row: RunRow): DiscoveryRunView {
     fetched: row.fetched,
     upserted: row.upserted,
     added: row.added,
+    refreshed: row.refreshed,
     queued: row.queued,
     deferred: row.deferred,
     limitCount: row.limit_count,
@@ -168,9 +173,10 @@ async function upsertProject(candidate: TrendingCandidate, metadata: RepoMetadat
   const result = await query<UpsertedRow>(
     `INSERT INTO projects
       (github_id, full_name, owner, name, html_url, description, language,
-       stars, forks, topics, default_branch, pushed_at, trend_rank, stars_gained,
+       stars, forks, topics, default_branch, pushed_at, github_created_at,
+       github_updated_at, metadata_checked_at, trend_rank, stars_gained,
        source, sources, is_manual, last_discovered_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::text[],$17,now())
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now(),$15,$16,$17,$18::text[],$19,now())
      ON CONFLICT (github_id) DO UPDATE SET
        full_name = EXCLUDED.full_name,
        owner = EXCLUDED.owner,
@@ -182,7 +188,10 @@ async function upsertProject(candidate: TrendingCandidate, metadata: RepoMetadat
        forks = EXCLUDED.forks,
        topics = EXCLUDED.topics,
        default_branch = EXCLUDED.default_branch,
-       pushed_at = EXCLUDED.pushed_at,
+       pushed_at = COALESCE(EXCLUDED.pushed_at, projects.pushed_at),
+       github_created_at = COALESCE(EXCLUDED.github_created_at, projects.github_created_at),
+       github_updated_at = COALESCE(EXCLUDED.github_updated_at, projects.github_updated_at),
+       metadata_checked_at = now(),
        sources = ARRAY(SELECT DISTINCT unnest(projects.sources || EXCLUDED.sources)),
        is_manual = projects.is_manual OR EXCLUDED.is_manual,
        source = CASE WHEN projects.is_manual OR EXCLUDED.is_manual THEN 'manual' ELSE projects.source END,
@@ -204,11 +213,44 @@ async function upsertProject(candidate: TrendingCandidate, metadata: RepoMetadat
       metadata.topics,
       metadata.defaultBranch,
       metadata.pushedAt,
+      metadata.createdAt,
+      metadata.updatedAt,
       candidate.rank,
       candidate.starsGained,
       source,
       [source],
       manual,
+    ],
+  );
+  return result.rows[0];
+}
+
+export async function refreshProjectMetadata(metadata: RepoMetadata): Promise<UpsertedRow> {
+  const result = await query<UpsertedRow>(
+    `UPDATE projects SET
+       full_name = $2, owner = $3, name = $4, html_url = $5,
+       description = $6, language = $7, stars = $8, forks = $9,
+       topics = $10, default_branch = $11, pushed_at = $12,
+       github_created_at = COALESCE($13, github_created_at),
+       github_updated_at = COALESCE($14, github_updated_at),
+       metadata_checked_at = now(), updated_at = now()
+     WHERE github_id = $1
+     RETURNING id, false AS inserted, summary_status, summary_generated_at, summary_sections, pushed_at`,
+    [
+      metadata.githubId,
+      metadata.fullName,
+      metadata.owner,
+      metadata.name,
+      metadata.htmlUrl,
+      metadata.description,
+      metadata.language,
+      metadata.stars,
+      metadata.forks,
+      metadata.topics,
+      metadata.defaultBranch,
+      metadata.pushedAt,
+      metadata.createdAt,
+      metadata.updatedAt,
     ],
   );
   return result.rows[0];
@@ -322,6 +364,16 @@ async function collectSources(config: DiscoveryConfig, seed: number): Promise<{ 
   } catch (error) {
     failure("search", error);
   }
+  try {
+    add("fresh", await fetchSearchFreshCandidates(config.searchPerPage));
+  } catch (error) {
+    failure("fresh", error);
+  }
+  try {
+    add("new", await fetchSearchNewCandidates(Math.min(config.searchPerPage, 30)));
+  } catch (error) {
+    failure("new", error);
+  }
 
   const topics = pickDiscoveryTopics(config.topics, config.searchTopics, seed);
   if (topics.length) {
@@ -355,18 +407,56 @@ async function collectSources(config: DiscoveryConfig, seed: number): Promise<{ 
   return { candidates: [...unique.values()], sources };
 }
 
+export function selectCandidates(
+  candidates: TrendingCandidate[],
+  knownNames: Set<string>,
+  limit: number,
+): TrendingCandidate[] {
+  const unique = [...new Map(candidates.map((candidate) => [candidate.fullName.toLowerCase(), candidate])).values()];
+  const current = unique
+    .filter((candidate) => candidate.source === "trending" || candidate.source === "explore")
+    .sort((a, b) => a.rank - b.rank);
+  const currentNames = new Set(current.map((candidate) => candidate.fullName.toLowerCase()));
+  const unseen = unique
+    .filter((candidate) => !currentNames.has(candidate.fullName.toLowerCase()) && !knownNames.has(candidate.fullName.toLowerCase()))
+    .sort((a, b) => a.rank - b.rank);
+  const known = unique
+    .filter((candidate) => !currentNames.has(candidate.fullName.toLowerCase()) && knownNames.has(candidate.fullName.toLowerCase()))
+    .sort((a, b) => new Date(b.pushedAt ?? b.githubUpdatedAt ?? 0).getTime() - new Date(a.pushedAt ?? a.githubUpdatedAt ?? 0).getTime() || a.rank - b.rank);
+  return [...current, ...unseen, ...known].slice(0, limit);
+}
+
 async function selectedCandidates(candidates: TrendingCandidate[], limit: number): Promise<TrendingCandidate[]> {
   if (!candidates.length) return [];
   const known = await query<{ full_name: string }>("SELECT lower(full_name) AS full_name FROM projects");
   const knownNames = new Set(known.rows.map((row) => row.full_name));
-  const sourcePriority: Record<string, number> = { trending: 0, explore: 1, search: 2, manual: 3 };
-  return [...candidates]
-    .sort((a, b) => {
-      const knownA = knownNames.has(a.fullName.toLowerCase()) ? 1 : 0;
-      const knownB = knownNames.has(b.fullName.toLowerCase()) ? 1 : 0;
-      return knownA - knownB || (sourcePriority[a.source] ?? 9) - (sourcePriority[b.source] ?? 9) || a.rank - b.rank;
-    })
-    .slice(0, limit);
+  return selectCandidates(candidates, knownNames, limit);
+}
+
+async function refreshKnownMetadata(
+  selectedProjectIds: string[],
+  limit: number,
+  concurrency: number,
+): Promise<UpsertedRow[]> {
+  if (limit <= 0) return [];
+  const stale = await query<{ id: string; full_name: string }>(
+    `SELECT id, full_name FROM projects
+     WHERE github_id IS NOT NULL
+       AND (metadata_checked_at IS NULL OR metadata_checked_at < now() - interval '6 hours')
+       AND NOT (id = ANY($1::uuid[]))
+     ORDER BY COALESCE(pushed_at, discovered_at) DESC
+     LIMIT $2`,
+    [selectedProjectIds, limit],
+  );
+  const rows = await mapWithConcurrency(stale.rows, concurrency, async (project) => {
+    try {
+      const metadata = await fetchRepoMetadata(project.full_name);
+      return await refreshProjectMetadata(metadata);
+    } catch {
+      return null;
+    }
+  });
+  return rows.filter((row): row is UpsertedRow => Boolean(row));
 }
 
 export async function runDiscoveryTask(payload: { runId?: string }): Promise<void> {
@@ -376,6 +466,10 @@ export async function runDiscoveryTask(payload: { runId?: string }): Promise<voi
   const config = discoveryConfig();
   await query("UPDATE discovery_runs SET status = 'running', limit_count = $2 WHERE id = $1", [payload.runId, config.candidateLimit]);
   try {
+    const rate = await fetchGitHubRateLimit();
+    if (rate.remaining < 25) {
+      throw new Error(`GitHub rate limit is nearly exhausted (${rate.remaining} remaining); retry after ${new Date(rate.resetAt).toISOString()}`);
+    }
     const seed = (await query<{ count: string }>("SELECT count(*)::text AS count FROM discovery_runs WHERE trigger = 'auto'")).rows[0]?.count ?? "1";
     const { candidates, sources } = await collectSources(config, Number(seed));
     const selected = await selectedCandidates(candidates, config.candidateLimit);
@@ -406,15 +500,21 @@ export async function runDiscoveryTask(payload: { runId?: string }): Promise<voi
       if (result.isNew) added += 1;
     }
 
+    const refreshedRows = await refreshKnownMetadata(
+      upserted.map((row) => row.id),
+      config.metadataRefreshLimit,
+      config.metadataConcurrency,
+    );
+    const allChangedRows = [...upserted, ...refreshedRows];
     await refreshRecommendationScores();
-    const { queued, deferred } = await queueSummaries(upserted, config);
+    const { queued, deferred } = await queueSummaries(allChangedRows, config);
     const status: DiscoveryRunView["status"] = errors.length ? (upserted.length ? "partial" : "failed") : "succeeded";
     await query(
       `UPDATE discovery_runs
-       SET status = $2, fetched = $3, upserted = $4, added = $5, queued = $6,
-           deferred = $7, sources = $8::jsonb, errors = $9::jsonb, finished_at = now()
+       SET status = $2, fetched = $3, upserted = $4, added = $5, refreshed = $6,
+           queued = $7, deferred = $8, sources = $9::jsonb, errors = $10::jsonb, finished_at = now()
        WHERE id = $1`,
-      [payload.runId, status, selected.length, upserted.length, added, queued, deferred, JSON.stringify(sources), JSON.stringify(errors)],
+      [payload.runId, status, selected.length, upserted.length, added, refreshedRows.length, queued, deferred, JSON.stringify(sources), JSON.stringify(errors)],
     );
   } catch (error) {
     await query(

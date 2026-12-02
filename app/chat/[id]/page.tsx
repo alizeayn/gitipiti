@@ -33,7 +33,13 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
       project={project}
       projects={projects}
       initialMessages={messages}
-      initialWorkspace={{ status, error: workspace?.error ?? null }}
+      initialWorkspace={{
+        status,
+        error: workspace?.error ?? null,
+        activityStatus: workspace?.activity_status ?? "missing",
+        lastCheckedAt: workspace?.last_checked_at ?? null,
+        prepareDurationMs: workspace?.prepare_duration_ms ?? null,
+      }}
       locale={locale}
     />
   );

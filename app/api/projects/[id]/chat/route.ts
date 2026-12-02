@@ -9,6 +9,7 @@ import {
   getOrCreateThread,
   saveMessage,
   updateThreadSession,
+  updateThreadWorkspaceRevision,
 } from "@/lib/chat";
 import { enqueueWorkspace, getWorkspace } from "@/lib/workspace";
 
@@ -105,7 +106,7 @@ export async function POST(
         threadId: thread.id,
         projectId: project.id,
         workspacePath: workspace.path,
-        sessionFile: thread.pi_session_file,
+        sessionFile: thread.workspace_revision === workspace.revision ? thread.pi_session_file : null,
         model,
         thinkingLevel: process.env.LLM_AGENT_THINKING_LEVEL || "medium",
         apiKey,
@@ -140,6 +141,7 @@ export async function POST(
     model,
     locale,
     userMessageId: userMessage.id,
+    workspaceRevision: workspace.revision,
   });
 
   return new Response(clientStream, {
@@ -154,7 +156,7 @@ export async function POST(
 
 async function persistAgentStream(
   stream: ReadableStream<Uint8Array>,
-  options: { threadId: string; model: string; locale: "en" | "fa"; userMessageId: string },
+  options: { threadId: string; model: string; locale: "en" | "fa"; userMessageId: string; workspaceRevision: string | null },
 ) {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -176,6 +178,7 @@ async function persistAgentStream(
         });
       }
       await updateThreadSession(options.threadId, event.sessionFile ?? null);
+      await updateThreadWorkspaceRevision(options.threadId, options.workspaceRevision);
       saved = true;
     }
   };

@@ -16,6 +16,9 @@ type ProjectRow = {
   topics: string[] | null;
   default_branch: string | null;
   pushed_at: Date | string | null;
+  github_created_at: Date | string | null;
+  github_updated_at: Date | string | null;
+  metadata_checked_at: Date | string | null;
   trend_rank: number | null;
   stars_gained: number | null;
   source: string;
@@ -40,6 +43,28 @@ function iso(value: Date | string | null): string | null {
   return value instanceof Date ? value.toISOString() : value;
 }
 
+export type ProjectSort = "recommended" | "recent" | "new" | "discovered";
+
+export function sortProjects(projects: Project[], sort: ProjectSort): Project[] {
+  if (sort === "recommended") return projects;
+  const copy = [...projects];
+  if (sort === "recent") {
+    return copy.sort((a, b) => {
+      const aTime = new Date(a.pushedAt ?? a.githubUpdatedAt ?? a.discoveredAt).getTime();
+      const bTime = new Date(b.pushedAt ?? b.githubUpdatedAt ?? b.discoveredAt).getTime();
+      return bTime - aTime;
+    });
+  }
+  if (sort === "new") {
+    return copy.sort((a, b) => {
+      const aTime = a.githubCreatedAt ? new Date(a.githubCreatedAt).getTime() : 0;
+      const bTime = b.githubCreatedAt ? new Date(b.githubCreatedAt).getTime() : 0;
+      return bTime - aTime || new Date(b.discoveredAt).getTime() - new Date(a.discoveredAt).getTime();
+    });
+  }
+  return copy.sort((a, b) => new Date(b.discoveredAt).getTime() - new Date(a.discoveredAt).getTime());
+}
+
 export function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
@@ -55,6 +80,9 @@ export function toProject(row: ProjectRow): Project {
     topics: row.topics ?? [],
     defaultBranch: row.default_branch,
     pushedAt: iso(row.pushed_at),
+    githubCreatedAt: iso(row.github_created_at),
+    githubUpdatedAt: iso(row.github_updated_at),
+    metadataCheckedAt: iso(row.metadata_checked_at),
     trendRank: row.trend_rank,
     starsGained: row.stars_gained,
     source: row.source,
@@ -75,16 +103,27 @@ export function toProject(row: ProjectRow): Project {
   };
 }
 
-export async function listProjects(limit = 500): Promise<Project[]> {
+export async function listProjects(options: { limit?: number; sort?: ProjectSort } = {}): Promise<Project[]> {
+  const sort = options.sort ?? "recommended";
+  const limit = Math.min(Math.max(options.limit ?? 500, 1), 500);
+  const order =
+    sort === "recent"
+      ? "COALESCE(p.pushed_at, p.github_updated_at, p.discovered_at) DESC NULLS LAST"
+      : sort === "new"
+        ? "p.github_created_at DESC NULLS LAST, p.discovered_at DESC"
+        : sort === "discovered"
+          ? "p.discovered_at DESC"
+          : "p.recommendation_score DESC, p.discovered_at DESC, p.trend_rank ASC NULLS LAST";
   const result = await query<ProjectRow>(
     `SELECT p.*, f.value AS feedback
      FROM projects p
      LEFT JOIN feedback f ON f.project_id = p.id
-     ORDER BY p.recommendation_score DESC, p.discovered_at DESC, p.trend_rank ASC NULLS LAST
+     ORDER BY ${order}
      LIMIT $1`,
-    [Math.min(Math.max(limit, 1), 500)],
+    [limit],
   );
-  return decorateProjects(result.rows.map(toProject));
+  const projects = decorateProjects(result.rows.map(toProject));
+  return sortProjects(projects, sort);
 }
 
 export async function getProjectByFullName(fullName: string): Promise<Project | null> {

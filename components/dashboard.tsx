@@ -16,13 +16,13 @@ import {
 } from "lucide-react";
 import type { DiscoveryRunView, Locale, Project } from "@/lib/types";
 import { t } from "@/lib/i18n";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { formatNumber } from "@/lib/utils";
 import { buildInterestProfile } from "@/lib/recommendations";
 import { ProjectCard } from "@/components/project-card";
 import { AddRepositoryDialog } from "@/components/add-repository-dialog";
 import { cn } from "@/lib/utils";
 
-type ViewFilter = "for-you" | "all" | "fresh" | "manual";
+type ViewFilter = "recent" | "for-you" | "newest" | "manual";
 type SourceFilter = "all" | "trending" | "explore" | "search" | "manual";
 
 const PAGE_SIZE = 24;
@@ -41,7 +41,7 @@ export function Dashboard({
   const [discovering, setDiscovering] = useState(Boolean(initialRun && ["queued", "running"].includes(initialRun.status)));
   const [addOpen, setAddOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<ViewFilter>("for-you");
+  const [view, setView] = useState<ViewFilter>("recent");
   const [source, setSource] = useState<SourceFilter>("all");
   const [language, setLanguage] = useState("all");
   const [visible, setVisible] = useState(PAGE_SIZE);
@@ -50,7 +50,7 @@ export function Dashboard({
   const [refreshing, setRefreshing] = useState(false);
 
   const runActive = discovering || Boolean(run && ["queued", "running"].includes(run.status));
-  const hasProcessing = projects.some((project) => ["queued", "processing"].includes(project.summaryStatus));
+  const hasProcessing = projects.some((project) => ["queued", "processing", "partial"].includes(project.summaryStatus));
 
   const languages = useMemo(
     () => Array.from(new Set(projects.map((project) => project.language).filter(Boolean) as string[])).sort(),
@@ -61,33 +61,30 @@ export function Dashboard({
   const counts = useMemo(() => ({
     total: projects.length,
     ready: projects.filter((project) => project.summaryStatus === "ready").length,
-    working: projects.filter((project) => ["pending", "queued", "processing"].includes(project.summaryStatus)).length,
+    working: projects.filter((project) => ["pending", "queued", "processing", "partial"].includes(project.summaryStatus)).length,
     manual: projects.filter((project) => project.isManual).length,
   }), [projects]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const now = Date.now();
-    return projects
-      .filter((project) => {
-        if (view === "manual" && !project.isManual) return false;
-        if (view === "fresh") {
-          const date = project.lastDiscoveredAt ?? project.discoveredAt;
-          if (now - new Date(date).getTime() > 14 * 86_400_000) return false;
-        }
-        if (source !== "all" && !project.sources.includes(source) && project.source !== source) return false;
-        if (language !== "all" && project.language !== language) return false;
-        if (!needle) return true;
-        return (
-          project.fullName.toLowerCase().includes(needle) ||
-          (project.description ?? "").toLowerCase().includes(needle) ||
-          project.topics.some((topic) => topic.toLowerCase().includes(needle))
-        );
-      })
-      .sort((a, b) => {
-        if (view === "all") return new Date(b.lastDiscoveredAt ?? b.discoveredAt).getTime() - new Date(a.lastDiscoveredAt ?? a.discoveredAt).getTime();
-        return b.recommendationScore - a.recommendationScore || new Date(b.lastDiscoveredAt ?? b.discoveredAt).getTime() - new Date(a.lastDiscoveredAt ?? a.discoveredAt).getTime();
-      });
+    const filtered = projects.filter((project) => {
+      if (view === "manual" && !project.isManual) return false;
+      if (source !== "all" && !project.sources.includes(source) && project.source !== source) return false;
+      if (language !== "all" && project.language !== language) return false;
+      if (!needle) return true;
+      return (
+        project.fullName.toLowerCase().includes(needle) ||
+        (project.description ?? "").toLowerCase().includes(needle) ||
+        project.topics.some((topic) => topic.toLowerCase().includes(needle))
+      );
+    });
+    if (view === "for-you") return filtered;
+    return [...filtered].sort((a, b) => {
+      if (view === "newest") {
+        return new Date(b.githubCreatedAt ?? b.discoveredAt).getTime() - new Date(a.githubCreatedAt ?? a.discoveredAt).getTime();
+      }
+      return new Date(b.pushedAt ?? b.githubUpdatedAt ?? b.discoveredAt).getTime() - new Date(a.pushedAt ?? a.githubUpdatedAt ?? a.discoveredAt).getTime();
+    });
   }, [projects, query, view, source, language]);
 
   useEffect(() => {
@@ -100,7 +97,7 @@ export function Dashboard({
     async function poll() {
       try {
         const [projectsResponse, runResponse] = await Promise.all([
-          fetch("/api/projects", { cache: "no-store" }),
+          fetch("/api/projects?sort=recommended", { cache: "no-store" }),
           fetch("/api/discovery", { cache: "no-store" }),
         ]);
         if (cancelled) return;
@@ -135,7 +132,7 @@ export function Dashboard({
     setRefreshing(true);
     try {
       const [projectsResponse, runResponse] = await Promise.all([
-        fetch("/api/projects", { cache: "no-store" }),
+        fetch("/api/projects?sort=recommended", { cache: "no-store" }),
         fetch("/api/discovery", { cache: "no-store" }),
       ]);
       if (projectsResponse.ok) {
@@ -251,14 +248,14 @@ export function Dashboard({
           />
         </div>
         <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
-          {(["for-you", "all", "fresh", "manual"] as const).map((value) => (
+          {(["recent", "for-you", "newest", "manual"] as const).map((value) => (
             <button
               key={value}
               type="button"
               className={cn("segment", view === value && "segment-active")}
               onClick={() => setView(value)}
             >
-              {value === "for-you" ? t(locale, "forYou") : value === "all" ? t(locale, "allProjects") : value === "fresh" ? t(locale, "fresh") : t(locale, "manual")}
+              {value === "for-you" ? t(locale, "forYou") : value === "recent" ? t(locale, "recent") : value === "newest" ? t(locale, "newest") : t(locale, "manual")}
             </button>
           ))}
         </div>
@@ -281,7 +278,7 @@ export function Dashboard({
       </section>
 
       <div className="mt-4 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">{view === "for-you" ? t(locale, "forYou") : view === "manual" ? t(locale, "manual") : view === "fresh" ? t(locale, "fresh") : t(locale, "allProjects")}</h2>
+        <h2 className="text-sm font-semibold">{view === "for-you" ? t(locale, "forYou") : view === "recent" ? t(locale, "recent") : view === "newest" ? t(locale, "newest") : t(locale, "manual")}</h2>
         <span className="text-[11px] text-[var(--muted)]">{formatNumber(filtered.length, locale)} {t(locale, "resultCount")}</span>
       </div>
 
@@ -340,7 +337,7 @@ function DiscoveryStatus({
         <div className="min-w-0">
           <p className="truncate text-xs font-semibold">{title}</p>
           <p className="truncate text-[11px] text-[var(--muted)]">
-            {run ? `${formatNumber(run.limitCount, locale)} ${t(locale, "discoveryLimit")} · ${formatNumber(run.added, locale)} ${t(locale, "discoveryAdded")} · ${formatNumber(run.queued, locale)} ${t(locale, "discoveryQueuedCount")}${run.deferred ? ` · ${formatNumber(run.deferred, locale)} ${t(locale, "discoveryDeferred")}` : ""}` : t(locale, "discoveryNoRun")}
+            {run ? `${formatNumber(run.limitCount, locale)} ${t(locale, "discoveryLimit")} · ${formatNumber(run.added, locale)} ${t(locale, "discoveryAdded")}${run.refreshed ? ` · ${formatNumber(run.refreshed, locale)} ${t(locale, "discoveryRefreshed")}` : ""} · ${formatNumber(run.queued, locale)} ${t(locale, "discoveryQueuedCount")}${run.deferred ? ` · ${formatNumber(run.deferred, locale)} ${t(locale, "discoveryDeferred")}` : ""}` : t(locale, "discoveryNoRun")}
           </p>
         </div>
       </div>

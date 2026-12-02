@@ -3,6 +3,7 @@ export type DiscoveryConfig = {
   metadataConcurrency: number;
   summaryBudget: number;
   maxPendingSummaries: number;
+  metadataRefreshLimit: number;
   searchTopics: number;
   searchPerPage: number;
   searchPages: number;
@@ -47,6 +48,7 @@ export function discoveryConfig(env: Record<string, string | undefined> = proces
     metadataConcurrency: integer(env.DISCOVERY_METADATA_CONCURRENCY, 4, 1, 8),
     summaryBudget: integer(env.DISCOVERY_SUMMARY_BUDGET, 20, 0, 100),
     maxPendingSummaries: integer(env.DISCOVERY_MAX_PENDING_SUMMARIES, 120, 10, 500),
+    metadataRefreshLimit: integer(env.DISCOVERY_METADATA_REFRESH_LIMIT, 40, 0, 200),
     searchTopics: integer(env.DISCOVERY_SEARCH_TOPICS, 4, 0, 10),
     searchPerPage: integer(env.DISCOVERY_SEARCH_PER_PAGE, 50, 10, 100),
     searchPages: integer(env.DISCOVERY_SEARCH_PAGES, 1, 1, 3),

@@ -29,6 +29,20 @@ export function formatDate(value: string | null | undefined, locale: string) {
   }
 }
 
+export function formatRelativeTime(value: string | null | undefined, locale: string) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const seconds = Math.round((date.getTime() - Date.now()) / 1000);
+  const abs = Math.abs(seconds);
+  const formatter = new Intl.RelativeTimeFormat(locale === "fa" ? "fa" : "en", { numeric: "auto" });
+  if (abs < 60) return formatter.format(seconds, "second");
+  if (abs < 3600) return formatter.format(Math.round(seconds / 60), "minute");
+  if (abs < 86_400) return formatter.format(Math.round(seconds / 3600), "hour");
+  if (abs < 2_592_000) return formatter.format(Math.round(seconds / 86_400), "day");
+  return formatter.format(Math.round(seconds / 2_592_000), "month");
+}
+
 export function truncate(value: string, max: number) {
   if (value.length <= max) return value;
   return value.slice(0, max).trimEnd() + "…";

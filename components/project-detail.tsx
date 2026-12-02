@@ -37,7 +37,7 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
 
-  const waiting = ["pending", "queued", "processing"].includes(project.summaryStatus);
+  const waiting = ["pending", "queued", "processing", "partial"].includes(project.summaryStatus);
   const score = project.recommendationScore > 0 ? Math.round(project.recommendationScore) : null;
   const reasons = project.recommendationReason?.reasons ?? [];
 

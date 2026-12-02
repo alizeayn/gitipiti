@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS projects (
   topics text[] NOT NULL DEFAULT '{}',
   default_branch text,
   pushed_at timestamptz,
+  github_created_at timestamptz,
+  github_updated_at timestamptz,
+  metadata_checked_at timestamptz,
   trend_rank integer,
   stars_gained integer,
   source text NOT NULL DEFAULT 'trending',
@@ -41,9 +44,15 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS last_discovered_at timestamptz;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS recommendation_score numeric(6,2) NOT NULL DEFAULT 0;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS recommendation_reason jsonb;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS recommendation_updated_at timestamptz;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS github_created_at timestamptz;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS github_updated_at timestamptz;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS metadata_checked_at timestamptz;
 UPDATE projects SET sources = ARRAY[source] WHERE cardinality(sources) = 0;
 CREATE INDEX IF NOT EXISTS projects_recommendation_idx
   ON projects (recommendation_score DESC, discovered_at DESC);
+CREATE INDEX IF NOT EXISTS projects_pushed_idx ON projects (pushed_at DESC NULLS LAST);
+CREATE INDEX IF NOT EXISTS projects_created_idx ON projects (github_created_at DESC NULLS LAST);
+CREATE INDEX IF NOT EXISTS projects_metadata_checked_idx ON projects (metadata_checked_at ASC NULLS FIRST);
 
 CREATE TABLE IF NOT EXISTS discovery_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -53,6 +62,7 @@ CREATE TABLE IF NOT EXISTS discovery_runs (
   fetched integer NOT NULL DEFAULT 0,
   upserted integer NOT NULL DEFAULT 0,
   added integer NOT NULL DEFAULT 0,
+  refreshed integer NOT NULL DEFAULT 0,
   queued integer NOT NULL DEFAULT 0,
   deferred integer NOT NULL DEFAULT 0,
   limit_count integer NOT NULL DEFAULT 0,
@@ -63,6 +73,7 @@ CREATE TABLE IF NOT EXISTS discovery_runs (
 );
 ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS trigger text NOT NULL DEFAULT 'manual';
 ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS added integer NOT NULL DEFAULT 0;
+ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS refreshed integer NOT NULL DEFAULT 0;
 ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS deferred integer NOT NULL DEFAULT 0;
 ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS limit_count integer NOT NULL DEFAULT 0;
 ALTER TABLE discovery_runs ADD COLUMN IF NOT EXISTS sources jsonb NOT NULL DEFAULT '[]'::jsonb;
@@ -201,16 +212,25 @@ CREATE TABLE IF NOT EXISTS project_workspaces (
   revision text,
   size_bytes bigint,
   context_version integer NOT NULL DEFAULT 0,
+  last_checked_at timestamptz,
+  prepare_duration_ms integer,
+  activity_status text NOT NULL DEFAULT 'missing',
+  activity_error text,
   error text,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS context_version integer NOT NULL DEFAULT 0;
+ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS last_checked_at timestamptz;
+ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS prepare_duration_ms integer;
+ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS activity_status text NOT NULL DEFAULT 'missing';
+ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS activity_error text;
 
 CREATE TABLE IF NOT EXISTS chat_threads (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id uuid UNIQUE NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   pi_session_file text,
+  workspace_revision text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -228,6 +248,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS language text;
+ALTER TABLE chat_threads ADD COLUMN IF NOT EXISTS workspace_revision text;
 
 CREATE INDEX IF NOT EXISTS chat_messages_thread_idx
   ON chat_messages (thread_id, sequence);

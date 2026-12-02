@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] — 2026-12-02
+
+### Added
+
+- GitHub `created_at`/`updated_at` metadata persistence, metadata refresh cycles, and recent/new/discovered sort modes.
+- A Recent-first Discover feed with relative update times and New badges; personalized ordering remains available.
+- Two-lane worker scheduling: control (discovery/manual/workspace), activity sync, and configurable summary concurrency.
+- Parallel summary section groups with partial quick-summary persistence while the full profile completes.
+- Cached bare Git mirrors, versioned source snapshots, and GitHub HEAD checks for sub-second no-op update checks.
+- Separate asynchronous activity synchronization so source snapshots become ready without waiting for issues/PRs/releases/commits.
+- Manual “Check for updates” flow from the project chat with atomic snapshot replacement.
+- Project workspace preparation duration/activity status and chat workspace revision invalidation.
+- Agent model-runtime cache keyed by credential hash, bounded and TTL-limited; sessions remain isolated per project.
+- Benchmark tooling (`pnpm bench`) and tests for sorting and discovery candidate selection.
+
+### Changed
+
+- Default Discover ordering is now Recently active; For you remains an explicit mode.
+- Summary prompts generate 1–3 concise sentences per section in three parallel groups.
+- Workspace preparation no longer fetches activity data or requires a context snapshot before chat readiness.
+- Workspace tasks run in the control lane with higher priority; activity sync has its own lane.
+- Discovery refreshes known current repositories and recent metadata in addition to unseen candidates.
+- Summary status supports `partial` while the first section groups are available.
+
+### Fixed
+
+- New and recently updated repositories were buried by recommendation-only ordering.
+- Discovery unseen-first selection starved known repositories of metadata refreshes.
+- Workspace preparation serialized duplicate issue/PR fetching and could take minutes before source access.
+- Stale chat sessions after a snapshot revision change now start a fresh project session.
+
 ## [0.4.0] — 2026-11-30
 
 ### Added

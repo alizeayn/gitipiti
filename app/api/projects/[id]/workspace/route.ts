@@ -21,6 +21,10 @@ export async function GET(
     path: workspace?.path ?? null,
     revision: workspace?.revision ?? null,
     sizeBytes: workspace?.size_bytes ? Number(workspace.size_bytes) : null,
+    prepareDurationMs: workspace?.prepare_duration_ms ?? null,
+    lastCheckedAt: workspace?.last_checked_at ?? null,
+    activityStatus: workspace?.activity_status ?? "missing",
+    activityError: workspace?.activity_error ?? null,
     error: workspace?.error ?? null,
   });
 }
@@ -34,6 +38,7 @@ export async function POST(
   const { id } = await context.params;
   const project = await getProject(id);
   if (!project) return NextResponse.json({ error: { code: "not_found" } }, { status: 404 });
-  await enqueueWorkspace(project.id, project.pushedAt);
-  return NextResponse.json({ status: "queued" }, { status: 202 });
+  const body = (await request.json().catch(() => ({}))) as { refresh?: boolean };
+  await enqueueWorkspace(project.id, project.pushedAt, { refresh: Boolean(body.refresh) });
+  return NextResponse.json({ status: "queued", refresh: Boolean(body.refresh) }, { status: 202 });
 }

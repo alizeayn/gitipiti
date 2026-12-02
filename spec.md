@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document status | Draft v0.7 — Stage 4 demo implementation |
-| Project stage | Stage 4 — scale-ready discovery, manual intake, personalization, and product UI |
+| Document status | Draft v0.8 — Stage 5 demo implementation |
+| Project stage | Stage 5 — freshness, summary throughput, and fast repository snapshots |
 | Last updated | 2026-11-30 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
@@ -3096,7 +3096,19 @@ be replaced without application changes.
 - Smoke-chat test covering workspace preparation, streamed answer, citations,
   and persistence.
 
-### Scale discovery and personalization demo additions (current)
+### Stage 5 demo additions (current)
+
+- GitHub `created_at`/`updated_at` persistence, metadata refresh/backfill, and
+  Recent/Newest/For you sort modes; the Discover default is now Recent.
+- Three parallel bilingual summary section groups, two summary workers,
+  partial quick summaries, and continuous summary backfill.
+- Cached bare Git mirrors, versioned source snapshots, HEAD-based update checks,
+  separate asynchronous activity sync, and two workspace lanes.
+- Agent model-runtime cache with project-scoped session isolation and revision
+  invalidation.
+- Benchmark tooling and tests for the new sorting and selection behavior.
+
+### Scale discovery and personalization demo additions
 
 - Asynchronous discovery tasks with a bounded candidate limit (120 default,
   400 maximum), metadata concurrency, source rotation, incremental
@@ -3149,3 +3161,4 @@ be replaced without application changes.
 | 2026-11-30 | 0.5 | Full-screen chat, progress milestones, issue/PR context tools, abort/persistence hardening, and language fixes. |
 | 2026-11-30 | 0.6 | First-class chat routes, synchronized issue/PR data layer, authenticated agent data API, Markdown/code/table rendering, and scroll reliability. |
 | 2026-11-30 | 0.7 | Async scaled discovery, Explore/topic sources, manual repository intake, explainable personalization with exploration, and the polished Discover/chat UX. |
+| 2026-12-02 | 0.8 | Recent/new metadata sorting, metadata backfill, parallel/partial summaries, cached fast snapshots, activity lanes, and runtime cache. |

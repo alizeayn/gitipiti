@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ChevronLeft, GitBranch, Loader2, MessageSquare, Settings2, Sparkles, Square } from "lucide-react";
+import { ArrowDown, ChevronLeft, GitBranch, Loader2, MessageSquare, RefreshCw, Settings2, Sparkles, Square } from "lucide-react";
 import type { ChatMessage, ChatProject } from "@/lib/chat";
 import type { Locale, Project } from "@/lib/types";
 import { detectLanguage } from "@/lib/language";
@@ -12,6 +12,13 @@ import { MarkdownMessage } from "@/components/markdown-message";
 import { ProjectSwitcher } from "@/components/project-switcher";
 
 type WorkspaceStatus = "missing" | "queued" | "preparing" | "ready" | "failed";
+type WorkspaceState = {
+  status: WorkspaceStatus;
+  error: string | null;
+  activityStatus?: string;
+  lastCheckedAt?: string | null;
+  prepareDurationMs?: number | null;
+};
 type StatusItem = { phase: string; message: string };
 type PendingReply = { preamble: string; statuses: StatusItem[]; final: string };
 
@@ -25,7 +32,7 @@ export function ChatConversation({
   project: Project;
   projects: ChatProject[];
   initialMessages: ChatMessage[];
-  initialWorkspace: { status: WorkspaceStatus; error: string | null };
+  initialWorkspace: WorkspaceState;
   locale: Locale;
 }) {
   const [messages, setMessages] = useState(initialMessages);
@@ -35,6 +42,7 @@ export function ChatConversation({
   const [pending, setPending] = useState<PendingReply | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [showJump, setShowJump] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -82,7 +90,7 @@ export function ChatConversation({
       try {
         const response = await fetch(`/api/projects/${project.id}/workspace`, { cache: "no-store" });
         if (!response.ok) return;
-        const data = (await response.json()) as { status: WorkspaceStatus; error: string | null };
+        const data = (await response.json()) as WorkspaceState;
         if (cancelled) return;
         setWorkspace(data);
         if (data.status === "ready") requestAnimationFrame(() => scrollToBottom());
@@ -100,13 +108,42 @@ export function ChatConversation({
     node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
   }, [draft]);
 
+  async function checkForUpdates() {
+    setCheckingUpdates(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/projects/${project.id}/workspace`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh: true }),
+      });
+      if (!response.ok) throw new Error("refresh failed");
+      const deadline = Date.now() + 120_000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        const statusResponse = await fetch(`/api/projects/${project.id}/workspace`, { cache: "no-store" });
+        if (!statusResponse.ok) continue;
+        const data = (await statusResponse.json()) as WorkspaceState;
+        if (data.status === "ready" || data.status === "failed") {
+          setWorkspace(data);
+          if (data.status === "failed") setError(data.error ?? t(locale, "chatWorkspaceFailed"));
+          break;
+        }
+      }
+    } catch {
+      setError(t(locale, "chatError"));
+    } finally {
+      setCheckingUpdates(false);
+    }
+  }
+
   async function prepare() {
     setPreparing(true);
     setError(null);
     try {
       const response = await fetch(`/api/projects/${project.id}/workspace`, { method: "POST" });
       if (!response.ok) throw new Error("prepare failed");
-      setWorkspace({ status: "queued", error: null });
+      setWorkspace((current) => ({ ...current, status: "queued", error: null }));
     } catch {
       setError(t(locale, "chatError"));
     } finally {
@@ -280,8 +317,22 @@ export function ChatConversation({
           <ChevronLeft size={18} className="arrow-back" />
         </Link>
         <ProjectSwitcher projects={projects} selectedId={project.id} locale={locale} />
-        <div className="ms-auto hidden text-[11px] text-[var(--muted)] sm:block">
-          {ready ? null : workspace.status === "failed" ? t(locale, "chatWorkspaceFailed") : t(locale, "chatPreparingRepository")}
+        <div className="ms-auto flex items-center gap-2">
+          {workspace.status === "ready" ? (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={checkForUpdates}
+              disabled={checkingUpdates}
+              aria-label={t(locale, "chatCheckUpdates")}
+              title={t(locale, "chatCheckUpdates")}
+            >
+              <RefreshCw size={15} className={checkingUpdates ? "animate-spin" : undefined} />
+            </button>
+          ) : null}
+          <span className="hidden text-[11px] text-[var(--muted)] sm:block">
+            {ready ? workspace.activityStatus === "queued" || workspace.activityStatus === "processing" ? t(locale, "chatActivitySyncing") : null : workspace.status === "failed" ? t(locale, "chatWorkspaceFailed") : t(locale, "chatPreparingRepository")}
+          </span>
         </div>
       </header>
 

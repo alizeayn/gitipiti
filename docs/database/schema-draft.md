@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Draft target + implemented Stage 3 subset; not a migration |
-| Stage | Stage 4 |
+| Stage | Stage 5 |
 | Database | PostgreSQL 18 |
 | ORM | Drizzle ORM |
 | Related | [`spec.md`](../../spec.md) §8; [background processing](../architecture/background-processing.md); [LLM configuration](../architecture/llm-configuration.md) |
@@ -93,9 +93,10 @@ data.
 ### Discovery and recommendation additions
 
 - `projects.sources text[]`, `is_manual`, `last_discovered_at`,
+  `github_created_at`, `github_updated_at`, `metadata_checked_at`,
   `recommendation_score`, `recommendation_reason jsonb`, and
-  `recommendation_updated_at`; index on `(recommendation_score desc,
-  discovered_at desc)`.
+  `recommendation_updated_at`; indexes on recommendation, pushed, created, and
+  metadata-check timestamps.
 - `discovery_runs.trigger`, `added`, `deferred`, `limit_count`, and `sources
   jsonb`; statuses `queued`/`running`/`succeeded`/`partial`/`failed`.
 - `discovery_events(run_id, project_id, source, rank, stars_gained, is_new,

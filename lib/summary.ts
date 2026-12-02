@@ -24,14 +24,47 @@ Do not invent maintainers, funding, roadmap, architecture, or private informatio
 If the README does not support a claim, say that the evidence is limited.
 Keep code identifiers, library names, commands, URLs, and versions in English.
 Write natural English and natural Persian. Do not use bidi control characters.
-Return only a JSON object with exactly these keys:
-overview, problem, status, traction, stack, architecture, contribution.
+Return only a JSON object containing the keys requested in the user message.
 Each key must be an object with "en" and "fa" string values.
-Each value should be 2-5 sentences.`;
+Each value should be 1-3 concise sentences grounded in the supplied evidence.`;
 
 export function parseSummaryContent(text: string): SummarySections {
   return summarySchema.parse(parseJson(text));
 }
+
+const groupOneSchema = z.object({
+  overview: localizedSchema,
+  problem: localizedSchema,
+});
+
+const groupTwoSchema = z.object({
+  status: localizedSchema,
+  traction: localizedSchema,
+  stack: localizedSchema,
+});
+
+const groupThreeSchema = z.object({
+  architecture: localizedSchema,
+  contribution: localizedSchema,
+});
+
+const SUMMARY_GROUPS = [
+  {
+    keys: ["overview", "problem"] as const,
+    instruction: "overview (what it is), problem (why it exists)",
+    schema: groupOneSchema,
+  },
+  {
+    keys: ["status", "traction", "stack"] as const,
+    instruction: "status (maturity/activity), traction (community signal), stack (technologies)",
+    schema: groupTwoSchema,
+  },
+  {
+    keys: ["architecture", "contribution"] as const,
+    instruction: "architecture (how the code is organized), contribution (realistic ways to help)",
+    schema: groupThreeSchema,
+  },
+];
 
 function parseJson(text: string): unknown {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -47,7 +80,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-function buildPrompt(project: Project, readme: string | null, paths: string[]) {
+function buildPrompt(project: Project, readme: string | null, paths: string[], keys: readonly string[], instruction: string) {
   const metadata = {
     full_name: project.fullName,
     url: project.htmlUrl,
@@ -70,7 +103,10 @@ ${paths.length ? paths.join(", ") : "(not available)"}
 README excerpt:
 ${readme ? readme.slice(0, 11_000) : "(README unavailable)"}
 
-Produce the JSON profile now. The Persian text must be fluent Persian, not a word-for-word translation.`;
+Produce only these JSON keys: ${keys.join(", ")}.
+Focus: ${instruction}.
+Use 1-3 concise sentences per key per locale.
+The Persian text must be fluent Persian, not a word-for-word translation.`;
 }
 
 export async function generateSummary(options: {
@@ -78,37 +114,43 @@ export async function generateSummary(options: {
   readme: string | null;
   paths: string[];
   model: string;
+  onPartial?: (sections: Partial<SummarySections>) => Promise<void> | void;
 }): Promise<SummarySections> {
-  const messages = [
-    { role: "system" as const, content: SYSTEM_PROMPT },
-    { role: "user" as const, content: buildPrompt(options.project, options.readme, options.paths) },
-  ];
-
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const content = await openCodeChat({
-      model: options.model,
-      messages:
-        attempt === 0
-          ? messages
-          : [
-              ...messages,
-              {
-                role: "user" as const,
-                content: `Your previous response was invalid: ${String(lastError)}. Return only the required JSON object.`,
-              },
-            ],
-      maxTokens: 4200,
-      temperature: 0.2,
-      json: true,
-      purpose: "summary",
-      projectId: options.project.id,
-    });
-    try {
-      return parseSummaryContent(content);
-    } catch (error) {
-      lastError = error;
+  const parts = await Promise.all(SUMMARY_GROUPS.map(async (group) => {
+    const messages = [
+      { role: "system" as const, content: SYSTEM_PROMPT },
+      { role: "user" as const, content: buildPrompt(options.project, options.readme, options.paths, group.keys, group.instruction) },
+    ];
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const content = await openCodeChat({
+        model: options.model,
+        messages:
+          attempt === 0
+            ? messages
+            : [
+                ...messages,
+                {
+                  role: "user" as const,
+                  content: `Your previous response was invalid: ${String(lastError)}. Return only the requested JSON keys.`,
+                },
+              ],
+        maxTokens: 1800,
+        temperature: 0.2,
+        json: true,
+        purpose: "summary",
+        projectId: options.project.id,
+      });
+      try {
+        const parsed = group.schema.parse(parseJson(content)) as Partial<SummarySections>;
+        await options.onPartial?.(parsed);
+        return parsed;
+      } catch (error) {
+        lastError = error;
+      }
     }
-  }
-  throw new LlmError("invalid_response", "The model did not produce a valid bilingual summary");
+    throw new LlmError("invalid_response", "The model did not produce a valid bilingual summary group");
+  }));
+
+  return summarySchema.parse(Object.assign({}, ...parts));
 }

@@ -17,6 +17,9 @@ export type TrendingCandidate = {
   rank: number;
   source: DiscoverySource;
   period?: "daily" | "weekly" | "monthly";
+  githubCreatedAt?: string | null;
+  githubUpdatedAt?: string | null;
+  pushedAt?: string | null;
 };
 
 export type RepoMetadata = {
@@ -33,6 +36,7 @@ export type RepoMetadata = {
   defaultBranch: string | null;
   pushedAt: string | null;
   createdAt: string | null;
+  updatedAt: string | null;
   openIssues: number;
   license: string | null;
   archived: boolean;
@@ -152,10 +156,12 @@ export async function fetchSearchCandidates(query: string, options: {
   perPage?: number;
   page?: number;
   source?: DiscoverySource;
+  sort?: "stars" | "updated" | "forks";
 } = {}): Promise<TrendingCandidate[]> {
   const perPage = Math.min(Math.max(options.perPage ?? 50, 1), 100);
   const page = Math.max(options.page ?? 1, 1);
-  const url = `${GITHUB_API}/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=${perPage}&page=${page}`;
+  const sort = options.sort ?? "stars";
+  const url = `${GITHUB_API}/search/repositories?q=${encodeURIComponent(query)}&sort=${sort}&order=desc&per_page=${perPage}&page=${page}`;
   const response = await fetch(url, { headers: githubHeaders(), cache: "no-store", signal: requestSignal() });
   if (!response.ok) throw new Error(`GitHub Search returned HTTP ${response.status}`);
   const data = (await response.json()) as {
@@ -168,6 +174,9 @@ export async function fetchSearchCandidates(query: string, options: {
       stargazers_count: number;
       forks_count: number;
       html_url?: string;
+      created_at?: string | null;
+      updated_at?: string | null;
+      pushed_at?: string | null;
     }>;
   };
   return (data.items ?? []).map((item, index) => ({
@@ -182,12 +191,25 @@ export async function fetchSearchCandidates(query: string, options: {
     rank: index + 1,
     source: options.source ?? "search",
     period: "daily",
+    githubCreatedAt: item.created_at ?? null,
+    githubUpdatedAt: item.updated_at ?? null,
+    pushedAt: item.pushed_at ?? null,
   }));
 }
 
 export async function fetchSearchFallback(perPage = 50): Promise<TrendingCandidate[]> {
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
-  return fetchSearchCandidates(`created:>=${since} stars:>=50 fork:false archived:false`, { perPage });
+  return fetchSearchCandidates(`created:>=${since} stars:>=50 fork:false archived:false`, { perPage, sort: "updated" });
+}
+
+export async function fetchSearchFreshCandidates(perPage = 50): Promise<TrendingCandidate[]> {
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+  return fetchSearchCandidates(`pushed:>=${since} stars:>=100 fork:false archived:false`, { perPage, sort: "updated" });
+}
+
+export async function fetchSearchNewCandidates(perPage = 30): Promise<TrendingCandidate[]> {
+  const since = new Date(Date.now() - 21 * 86_400_000).toISOString().slice(0, 10);
+  return fetchSearchCandidates(`created:>=${since} fork:false archived:false stars:>=10`, { perPage, sort: "updated" });
 }
 
 export async function fetchRepoMetadata(fullName: string): Promise<RepoMetadata> {
@@ -211,6 +233,7 @@ export async function fetchRepoMetadata(fullName: string): Promise<RepoMetadata>
     default_branch?: string;
     pushed_at?: string | null;
     created_at?: string | null;
+    updated_at?: string | null;
     open_issues_count?: number;
     license?: { spdx_id?: string | null } | null;
     archived?: boolean;
@@ -230,11 +253,38 @@ export async function fetchRepoMetadata(fullName: string): Promise<RepoMetadata>
     defaultBranch: repo.default_branch ?? null,
     pushedAt: repo.pushed_at ?? null,
     createdAt: repo.created_at ?? null,
+    updatedAt: repo.updated_at ?? null,
     openIssues: repo.open_issues_count ?? 0,
     license: repo.license?.spdx_id ?? null,
     archived: repo.archived ?? false,
     homepage: repo.homepage ?? null,
   };
+}
+
+export async function fetchGitHubRateLimit(): Promise<{ remaining: number; resetAt: number }> {
+  const response = await fetch(`${GITHUB_API}/rate_limit`, {
+    headers: githubHeaders(),
+    cache: "no-store",
+    signal: requestSignal(10_000),
+  });
+  if (!response.ok) throw new Error(`GitHub rate limit returned HTTP ${response.status}`);
+  const data = (await response.json()) as { resources?: { core?: { remaining?: number; reset?: number } } };
+  return {
+    remaining: data.resources?.core?.remaining ?? 0,
+    resetAt: (data.resources?.core?.reset ?? 0) * 1000,
+  };
+}
+
+export async function fetchRepoHead(fullName: string, branch: string | null): Promise<string | null> {
+  const ref = branch || "HEAD";
+  const response = await fetch(`${GITHUB_API}/repos/${fullName}/commits/${encodeURIComponent(ref)}`, {
+    headers: githubHeaders(),
+    cache: "no-store",
+    signal: requestSignal(15_000),
+  });
+  if (!response.ok) throw new Error(`GitHub head for ${fullName} returned HTTP ${response.status}`);
+  const data = (await response.json()) as { sha?: string };
+  return data.sha ?? null;
 }
 
 export async function fetchReadme(fullName: string): Promise<string | null> {

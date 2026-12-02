@@ -16,11 +16,13 @@ describe("discovery config", () => {
       DISCOVERY_METADATA_CONCURRENCY: "0",
       DISCOVERY_SUMMARY_BUDGET: "999",
       DISCOVERY_MAX_PENDING_SUMMARIES: "1",
+      DISCOVERY_METADATA_REFRESH_LIMIT: "999",
     });
     expect(config.candidateLimit).toBe(400);
     expect(config.metadataConcurrency).toBe(1);
     expect(config.summaryBudget).toBe(100);
     expect(config.maxPendingSummaries).toBe(10);
+    expect(config.metadataRefreshLimit).toBe(200);
   });
 
   it("rotates topics so repeated runs see new sources", () => {

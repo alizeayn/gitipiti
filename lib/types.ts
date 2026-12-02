@@ -19,6 +19,7 @@ export type SummaryStatus =
   | "pending"
   | "queued"
   | "processing"
+  | "partial"
   | "ready"
   | "blocked"
   | "failed";
@@ -53,6 +54,9 @@ export type Project = {
   topics: string[];
   defaultBranch: string | null;
   pushedAt: string | null;
+  githubCreatedAt: string | null;
+  githubUpdatedAt: string | null;
+  metadataCheckedAt: string | null;
   trendRank: number | null;
   starsGained: number | null;
   source: string;
@@ -89,6 +93,7 @@ export type DiscoveryRunView = {
   fetched: number;
   upserted: number;
   added: number;
+  refreshed: number;
   queued: number;
   deferred: number;
   limitCount: number;

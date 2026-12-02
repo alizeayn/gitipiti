@@ -47,7 +47,7 @@ Implications:
 
 ---
 
-## 2.1 Current Stage 4 demo deployment
+## 2.1 Current Stage 5 demo deployment
 
 The demo is deployed to the shared test server as a dedicated Compose project. The temporary hostname is intentionally not recorded in this public
 document; it is supplied through environment variables and an nginx vhost on the
@@ -70,7 +70,7 @@ temporary exception to the "build in CI" rule; move to GHCR before the next
 release and prune the build cache. The app binds `127.0.0.1:3100`; nginx owns
 80/443 and terminates TLS.
 
-The Stage 4 demo adds asynchronous multi-source discovery, manual repository intake, and recommendation ranking. Deployment includes a one-time schema migration for `sources`, recommendation columns, discovery events, and nullable/priority task rows; the recommendation index is created after its columns. The Stage 3 first-class `/chat` routes and synchronizes issues and
+The Stage 5 demo adds recent-first metadata sorting, cached source snapshots, parallel partial summaries, separate activity/workspace/summary lanes, and an agent runtime cache. It also includes a GitHub core-limit guard: metadata backfill and discovery fail/pause explicitly rather than issuing a request storm. Deployment includes a one-time schema migration for `sources`, recommendation columns, discovery events, and nullable/priority task rows; the recommendation index is created after its columns. The Stage 3 first-class `/chat` routes and synchronizes issues and
 pull requests into PostgreSQL during workspace preparation. The isolated `agent`
 service and one-shot `runtime-init` service (which fixes ownership of the
 workspace/session/agent volumes) remain. The agent has no database/GitHub/host

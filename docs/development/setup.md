@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 4 demo; evolving |
+| Status | Stage 5 demo; evolving |
 | Related | [`AGENT.md`](../../AGENT.md), [`spec.md`](../../spec.md), [`deployment.md`](../operations/deployment.md) |
 
 This document describes the currently implemented demo, not only the target
@@ -52,6 +52,12 @@ DISCOVERY_SUMMARY_BUDGET=20
 DISCOVERY_MAX_PENDING_SUMMARIES=120
 DISCOVERY_SEARCH_TOPICS=4
 DISCOVERY_MIN_INTERVAL_SECONDS=20
+DISCOVERY_METADATA_REFRESH_LIMIT=40
+SUMMARY_CONCURRENCY=2
+WORKSPACE_CONCURRENCY=2
+SUMMARY_BACKFILL_BATCH=8
+SUMMARY_BACKFILL_THRESHOLD=4
+METADATA_BACKFILL_BATCH=40
 ```
 
 The web app and the local agent share `AGENT_INTERNAL_TOKEN`. The agent uses
@@ -214,7 +220,7 @@ These are intentional for the current demo and are tracked in the report:
 | Discovery sources | GitHub Trending + Search fallback | Trending + Explore + Search with full snapshots |
 | i18n | Cookie-based EN/FA with explicit direction | next-intl routing, catalogs, full test suite |
 | PWA | Manifest/icon only | Serwist service worker, offline shell |
-| Tests | 47 unit tests + HTTP/chat/discovery smoke | Integration/E2E/visual/agent evals |
+| Tests | 52 unit tests + HTTP/chat/discovery smoke | Integration/E2E/visual/agent evals |
 
 Do not treat the demo shortcuts as the final architecture; the target remains
 [`spec.md`](../../spec.md).

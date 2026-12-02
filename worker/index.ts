@@ -4,7 +4,10 @@ import { fetchReadme, fetchTopLevelPaths } from "../lib/github";
 import { generateSummary } from "../lib/summary";
 import { getModelForPurpose } from "../lib/settings";
 import { prepareWorkspace, WorkspaceError } from "../lib/workspace";
-import { runDiscoveryTask, runManualDiscoveryTask } from "../lib/discovery";
+import { syncRepositoryActivity } from "../lib/repo-data";
+import { refreshProjectMetadata, runDiscoveryTask, runManualDiscoveryTask } from "../lib/discovery";
+import { fetchGitHubRateLimit, fetchRepoMetadata } from "../lib/github";
+import { mapWithConcurrency } from "../lib/discovery-config";
 import { refreshRecommendationScores } from "../lib/recommendation-store";
 import { LlmError } from "../lib/llm";
 import type { Project } from "../lib/types";
@@ -47,17 +50,18 @@ async function resetStuckTasks() {
   );
 }
 
-async function claimTask(): Promise<TaskRow | null> {
+async function claimTask(taskTypes: string[]): Promise<TaskRow | null> {
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
     const result = await client.query<TaskRow>(
       `SELECT id, project_id, task_type, payload, attempts, max_attempts
        FROM processing_tasks
-       WHERE status = 'pending' AND attempts < max_attempts
+       WHERE status = 'pending' AND attempts < max_attempts AND task_type = ANY($1::text[])
        ORDER BY priority DESC, created_at ASC
        FOR UPDATE SKIP LOCKED
        LIMIT 1`,
+      [taskTypes],
     );
     const task = result.rows[0];
     if (!task) {
@@ -106,6 +110,9 @@ async function loadProject(id: string): Promise<Project | null> {
     topics: row.topics ?? [],
     defaultBranch: row.default_branch,
     pushedAt: row.pushed_at?.toISOString?.() ?? row.pushed_at,
+    githubCreatedAt: row.github_created_at?.toISOString?.() ?? row.github_created_at,
+    githubUpdatedAt: row.github_updated_at?.toISOString?.() ?? row.github_updated_at,
+    metadataCheckedAt: row.metadata_checked_at?.toISOString?.() ?? row.metadata_checked_at,
     trendRank: row.trend_rank,
     starsGained: row.stars_gained,
     source: row.source,
@@ -154,8 +161,23 @@ async function processTask(task: TaskRow) {
   const project = await loadProject(task.project_id);
   if (!project) throw new Error("Project not found");
 
+  if (task.task_type === "activity") {
+    await getPool().query(
+      `UPDATE project_workspaces SET activity_status = 'processing', updated_at = now() WHERE project_id = $1`,
+      [task.project_id],
+    );
+    await syncRepositoryActivity(project);
+    await getPool().query(
+      `UPDATE project_workspaces SET activity_status = 'ready', activity_error = NULL, updated_at = now() WHERE project_id = $1`,
+      [task.project_id],
+    );
+    await completeTask(task.id);
+    log("activity.succeeded", { taskId: task.id, projectId: task.project_id });
+    return;
+  }
+
   if (task.task_type === "workspace") {
-    const workspace = await prepareWorkspace(project);
+    const workspace = await prepareWorkspace(project, { force: Boolean(task.payload?.refresh) });
     await completeTask(task.id);
     log("workspace.succeeded", { taskId: task.id, projectId: task.project_id, size: workspace.size, revision: workspace.revision });
     return;
@@ -175,7 +197,22 @@ async function processTask(task: TaskRow) {
   ]);
 
   const model = await getModelForPurpose("summary");
-  const summary = await generateSummary({ project, readme, paths, model });
+  const summary = await generateSummary({
+    project,
+    readme,
+    paths,
+    model,
+    onPartial: async (partial) => {
+      await getPool().query(
+        `UPDATE projects
+         SET summary_status = 'partial',
+             summary_sections = COALESCE(summary_sections, '{}'::jsonb) || $2::jsonb,
+             summary_error = NULL
+         WHERE id = $1`,
+        [task.project_id, JSON.stringify(partial)],
+      );
+    },
+  });
 
   await getPool().query(
     `UPDATE projects
@@ -203,6 +240,12 @@ async function failTask(task: TaskRow, error: unknown) {
      WHERE id = $1`,
     [task.id, nextStatus, `${category}: ${message}`.slice(0, 1000)],
   );
+  if (task.project_id && task.task_type === "activity") {
+    await getPool().query(
+      `UPDATE project_workspaces SET activity_status = $2, activity_error = $3, updated_at = now() WHERE project_id = $1`,
+      [task.project_id, blocked || exhausted ? "failed" : "queued", `${category}: ${message}`.slice(0, 1000)],
+    );
+  }
   if (task.project_id && task.task_type === "summary") {
     await getPool().query(
       `UPDATE projects SET summary_status = $2, summary_error = $3 WHERE id = $1`,
@@ -219,23 +262,123 @@ async function failTask(task: TaskRow, error: unknown) {
   log("task.failed", { taskId: task.id, projectId: task.project_id, type: task.task_type, category, nextStatus, message });
 }
 
-async function main() {
-  await ensureSchema();
-  await resetStuckTasks();
-  await refreshRecommendationScores();
-  log("worker.ready", { concurrency: 1 });
-  let running = true;
-  process.on("SIGTERM", () => {
-    running = false;
-    log("worker.stopping");
-  });
-  process.on("SIGINT", () => {
-    running = false;
-  });
+async function queuePendingSummaries(limit: number): Promise<number> {
+  const result = await getPool().query<{ project_id: string }>(
+    `WITH candidates AS (
+       SELECT p.id, p.pushed_at, p.recommendation_score
+       FROM projects p
+       WHERE p.summary_status IN ('pending', 'queued')
+         AND NOT EXISTS (
+           SELECT 1 FROM processing_tasks t
+           WHERE t.project_id = p.id AND t.task_type = 'summary'
+             AND t.status IN ('pending', 'running', 'blocked')
+         )
+       ORDER BY COALESCE(p.pushed_at, p.discovered_at) DESC, p.recommendation_score DESC
+       LIMIT $1
+     ), inserted AS (
+       INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority)
+       SELECT id, 'summary',
+              'summary:' || id::text || ':' || COALESCE(pushed_at::text, 'unknown') || ':' || CURRENT_DATE::text,
+              LEAST(100, GREATEST(0, recommendation_score::int))
+       FROM candidates
+       ON CONFLICT (dedup_key) DO NOTHING
+       RETURNING project_id
+     )
+     UPDATE projects SET summary_status = 'queued', summary_error = NULL
+     WHERE id IN (SELECT project_id FROM inserted)
+     RETURNING id AS project_id`,
+    [limit],
+  );
+  return result.rowCount ?? 0;
+}
 
+async function summaryBackfillLoop() {
+  const interval = Math.min(Math.max(Number(process.env.SUMMARY_BACKFILL_INTERVAL_MS || 5_000), 1_000), 60_000);
+  const batch = Math.min(Math.max(Number(process.env.SUMMARY_BACKFILL_BATCH || 8), 1), 30);
+  const threshold = Math.min(Math.max(Number(process.env.SUMMARY_BACKFILL_THRESHOLD || 4), 1), 30);
   while (running) {
     try {
-      const task = await claimTask();
+      const state = await getPool().query<{ active: string; blocked: string }>(
+        `SELECT
+           count(*) FILTER (WHERE status IN ('pending', 'running'))::text AS active,
+           count(*) FILTER (WHERE status = 'blocked')::text AS blocked
+         FROM processing_tasks WHERE task_type = 'summary'`,
+      );
+      const active = Number(state.rows[0]?.active ?? 0);
+      const blocked = Number(state.rows[0]?.blocked ?? 0);
+      if (!blocked && active < threshold) {
+        const queued = await queuePendingSummaries(batch);
+        if (queued) log("summary.backfill", { queued, active });
+      }
+    } catch (error) {
+      log("summary.backfill_error", { error: error instanceof Error ? error.message : String(error) });
+    }
+    await new Promise((resolve) => setTimeout(resolve, interval));
+  }
+}
+
+async function metadataBackfillLoop() {
+  const batch = Math.min(Math.max(Number(process.env.METADATA_BACKFILL_BATCH || 10), 1), 100);
+  const interval = Math.min(Math.max(Number(process.env.METADATA_BACKFILL_INTERVAL_MS || 30_000), 2_000), 120_000);
+  let blockedUntil = 0;
+  while (running) {
+    try {
+      if (Date.now() < blockedUntil) {
+        await new Promise((resolve) => setTimeout(resolve, Math.min(30_000, blockedUntil - Date.now())));
+        continue;
+      }
+      const rate = await fetchGitHubRateLimit();
+      if (rate.remaining < 25) {
+        blockedUntil = Math.max(rate.resetAt, Date.now() + 60_000);
+        log("metadata.rate_limited", { remaining: rate.remaining, resetAt: new Date(rate.resetAt).toISOString() });
+        continue;
+      }
+      const stale = await getPool().query<{ id: string; full_name: string }>(
+        `SELECT id, full_name FROM projects
+         WHERE metadata_checked_at IS NULL OR metadata_checked_at < now() - interval '24 hours'
+         ORDER BY COALESCE(pushed_at, discovered_at) DESC
+         LIMIT $1`,
+        [batch],
+      );
+      if (stale.rows.length) {
+        let refreshed = 0;
+        let rateLimited = false;
+        await mapWithConcurrency(stale.rows, 4, async (project) => {
+          try {
+            await refreshProjectMetadata(await fetchRepoMetadata(project.full_name));
+            refreshed += 1;
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            if (/HTTP (404|451)/.test(message)) {
+              await getPool().query("UPDATE projects SET metadata_checked_at = now() WHERE id = $1", [project.id]);
+            } else if (/HTTP 403/.test(message)) {
+              rateLimited = true;
+            }
+            log("metadata.refresh_error", { project: project.full_name, error: message });
+          }
+        });
+        if (refreshed) log("metadata.backfill", { refreshed, remaining: stale.rows.length - refreshed });
+        // GitHub secondary/core limits need a real pause, not a retry storm.
+        if (rateLimited) {
+          blockedUntil = Date.now() + 5 * 60_000;
+          log("metadata.rate_limited", { resetAt: new Date(blockedUntil).toISOString() });
+        }
+        await new Promise((resolve) => setTimeout(resolve, rateLimited ? 60_000 : 500));
+        continue;
+      }
+    } catch (error) {
+      log("metadata.backfill_error", { error: error instanceof Error ? error.message : String(error) });
+    }
+    await new Promise((resolve) => setTimeout(resolve, interval));
+  }
+}
+
+let running = true;
+
+async function runLoop(taskTypes: string[], label: string) {
+  while (running) {
+    try {
+      const task = await claimTask(taskTypes);
       if (!task) {
         await new Promise((resolve) => setTimeout(resolve, 2_000));
         continue;
@@ -246,10 +389,35 @@ async function main() {
         await failTask(task, error);
       }
     } catch (error) {
-      log("worker.loop_error", { error: error instanceof Error ? error.message : String(error) });
+      log(`${label}.loop_error`, { error: error instanceof Error ? error.message : String(error) });
       await new Promise((resolve) => setTimeout(resolve, 5_000));
     }
   }
+}
+
+async function main() {
+  await ensureSchema();
+  await resetStuckTasks();
+  await refreshRecommendationScores();
+  const summaryConcurrency = Math.min(Math.max(Number(process.env.SUMMARY_CONCURRENCY || 2), 1), 4);
+  const workspaceConcurrency = Math.min(Math.max(Number(process.env.WORKSPACE_CONCURRENCY || 2), 1), 3);
+  log("worker.ready", { summaryConcurrency, workspaceConcurrency, controlLane: true });
+  process.on("SIGTERM", () => {
+    running = false;
+    log("worker.stopping");
+  });
+  process.on("SIGINT", () => {
+    running = false;
+  });
+
+  await Promise.all([
+    runLoop(["discovery", "manual"], "control"),
+    runLoop(["activity"], "activity"),
+    metadataBackfillLoop(),
+    summaryBackfillLoop(),
+    ...Array.from({ length: workspaceConcurrency }, (_, index) => runLoop(["workspace"], `workspace-${index + 1}`)),
+    ...Array.from({ length: summaryConcurrency }, (_, index) => runLoop(["summary"], `summary-${index + 1}`)),
+  ]);
 
   await getPool().end();
   log("worker.stopped");

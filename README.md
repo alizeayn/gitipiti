@@ -11,11 +11,14 @@ actually matter.
 
 ## Status
 
-**Stage 4 — Scale-ready discovery, manual intake, and a personalized product UI (demo live).**
+**Stage 5 — Fresher feeds, faster summaries, and near-instant repository snapshots (demo live).**
 The app now includes:
 - single-owner authentication;
 - asynchronous discovery across GitHub Trending, Explore, and topic/rising-repository Search with bounded metadata concurrency and incremental new-project intake;
 - manual repository intake by URL through the same durable analysis pipeline;
+- GitHub created/updated metadata, recent-first and newest-first feeds, and background metadata refresh;
+- parallel summary groups, two summary workers, quick partial profiles, and summary backfill;
+- cached bare mirrors, versioned snapshots, async activity sync, update checks, and warm agent runtime reuse;
 - an explainable recommendation score built from likes/dislikes, project features, freshness, quality, and deliberate exploration;
 - a redesigned Discover surface with a taste profile, source filters, progressive feed, discovery status, and manual-add flow;
 - bilingual English/Persian project summaries generated with OpenCode Go +
@@ -34,8 +37,8 @@ The app now includes:
   responsive tables.
 
 Still incomplete: scheduled discovery runs, historical star-velocity snapshots,
-Drizzle migrations, pg-boss, Better Auth, PWA offline support, and the full
-committed Playwright/agent-eval suite. See the private `reports/` directory for the
+Drizzle migrations, pg-boss, Better Auth, PWA offline support, multi-repository
+sandbox containment, and the full committed Playwright/agent-eval suite. See the private `reports/` directory for the
 detailed stage report. The temporary deployment hostname is intentionally not
 recorded in this public repository.
 

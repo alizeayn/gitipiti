@@ -26,18 +26,19 @@ type ChatThreadRow = {
   id: string;
   project_id: string;
   pi_session_file: string | null;
+  workspace_revision: string | null;
 };
 
 export async function getOrCreateThread(projectId: string): Promise<ChatThreadRow> {
   const existing = await query<ChatThreadRow>(
-    "SELECT id, project_id, pi_session_file FROM chat_threads WHERE project_id = $1",
+    "SELECT id, project_id, pi_session_file, workspace_revision FROM chat_threads WHERE project_id = $1",
     [projectId],
   );
   if (existing.rows[0]) return existing.rows[0];
   const created = await query<ChatThreadRow>(
     `INSERT INTO chat_threads (project_id) VALUES ($1)
      ON CONFLICT (project_id) DO UPDATE SET updated_at = now()
-     RETURNING id, project_id, pi_session_file`,
+     RETURNING id, project_id, pi_session_file, workspace_revision`,
     [projectId],
   );
   return created.rows[0];
@@ -102,6 +103,10 @@ export async function saveMessage(options: {
       ? result.rows[0].created_at.toISOString()
       : result.rows[0].created_at,
   };
+}
+
+export async function updateThreadWorkspaceRevision(threadId: string, revision: string | null) {
+  await query("UPDATE chat_threads SET workspace_revision = $2, updated_at = now() WHERE id = $1", [threadId, revision]);
 }
 
 export async function updateThreadSession(threadId: string, sessionFile: string | null) {

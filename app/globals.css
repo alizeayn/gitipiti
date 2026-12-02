@@ -1288,3 +1288,8 @@ html[lang="fa"] .chat-empty h2 {
   border-color: var(--border-strong);
   background: var(--surface-2);
 }
+
+.project-source-new {
+  background: color-mix(in srgb, var(--success) 10%, var(--surface-2));
+  color: var(--success);
+}

@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
@@ -20,6 +20,14 @@ const WORKSPACES_DIR = process.env.WORKSPACES_DIR || "/data/workspaces";
 const SESSIONS_DIR = process.env.AGENT_SESSIONS_DIR || "/data/sessions";
 const AGENT_DIR = process.env.PI_CODING_AGENT_DIR || "/data/agent";
 const MAX_CONCURRENCY = Number(process.env.AGENT_MAX_CONCURRENCY || 1);
+
+type CachedRuntime = {
+  runtime: Awaited<ReturnType<typeof ModelRuntime.create>>;
+  lastUsed: number;
+};
+const runtimeCache = new Map<string, CachedRuntime>();
+const RUNTIME_CACHE_MAX = 4;
+const RUNTIME_CACHE_TTL_MS = 15 * 60_000;
 
 const requestSchema = z.object({
   runId: z.string().min(1).max(100),
@@ -84,6 +92,38 @@ function toolStatus(locale: "en" | "fa", toolName: string, args: unknown): { pha
   if (toolName === "get_issue" || toolName === "get_pull_request") return { phase: "reviewing", detail: number };
   if (toolName.startsWith("list_")) return { phase: "reviewing" };
   return { phase: "analyzing" };
+}
+
+async function getModelRuntime(apiKey: string, runId: string): Promise<{ runtime: CachedRuntime["runtime"]; cacheHit: boolean }> {
+  const key = createHash("sha256").update(apiKey).digest("hex").slice(0, 24);
+  const now = Date.now();
+  for (const [cachedKey, cached] of runtimeCache) {
+    if (now - cached.lastUsed > RUNTIME_CACHE_TTL_MS) runtimeCache.delete(cachedKey);
+  }
+  const hit = runtimeCache.get(key);
+  if (hit) {
+    hit.lastUsed = now;
+    return { runtime: hit.runtime, cacheHit: true };
+  }
+  const tempAuth = `/tmp/gitipiti-agent-${runId}.json`;
+  try {
+    const runtime = await ModelRuntime.create({
+      authPath: tempAuth,
+      modelsPath: path.join(AGENT_DIR, "models.json"),
+      allowModelNetwork: false,
+      refreshOnCreate: false,
+    });
+    await runtime.setRuntimeApiKey("opencode-go", apiKey);
+    runtimeCache.set(key, { runtime, lastUsed: now });
+    while (runtimeCache.size > RUNTIME_CACHE_MAX) {
+      const oldest = [...runtimeCache.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed)[0];
+      if (!oldest) break;
+      runtimeCache.delete(oldest[0]);
+    }
+    return { runtime, cacheHit: false };
+  } finally {
+    try { rmSync(tempAuth, { force: true }); } catch { /* ignore */ }
+  }
 }
 
 function inside(root: string, candidate: string): boolean {
@@ -164,7 +204,6 @@ async function handleChat(req: IncomingMessage, res: ServerResponse) {
     }
   }
 
-  const tempAuth = `/tmp/gitipiti-agent-${body.runId}.json`;
   active += 1;
   const started = Date.now();
   let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
@@ -195,19 +234,13 @@ async function handleChat(req: IncomingMessage, res: ServerResponse) {
   const cleanup = () => {
     activeRuns.delete(body.runId);
     clearTimeout(watchdog);
-    try { rmSync(tempAuth, { force: true }); } catch { /* ignore */ }
     try { session?.dispose(); } catch { /* ignore */ }
     if (!finished) active = Math.max(0, active - 1);
   };
 
   try {
-    const modelRuntime = await ModelRuntime.create({
-      authPath: tempAuth,
-      modelsPath: path.join(AGENT_DIR, "models.json"),
-      allowModelNetwork: false,
-      refreshOnCreate: false,
-    });
-    await modelRuntime.setRuntimeApiKey("opencode-go", body.apiKey);
+    const { runtime: modelRuntime, cacheHit } = await getModelRuntime(body.apiKey, body.runId);
+    log("runtime.ready", { runId: body.runId, cacheHit });
     const model = modelRuntime.getModel("opencode-go", body.model);
     if (!model) throw new Error(`Model not found: ${body.model}`);
 

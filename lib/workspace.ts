@@ -1,11 +1,10 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { readdir, stat, writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { query } from "./db";
 import type { Project } from "./types";
-import { fetchRepoCommits, fetchRepoIssues, fetchRepoPullRequests, fetchRepoReleases } from "./github";
-import { syncRepositoryActivity } from "./repo-data";
+import { fetchRepoHead } from "./github";
 
 export function workspacesDir(): string {
   return process.env.WORKSPACES_DIR || "/data/workspaces";
@@ -54,10 +53,10 @@ function run(command: string, args: string[], options: { cwd?: string; timeoutMs
   });
 }
 
-function archiveAndExtract(repoDir: string, sourceDir: string) {
+function archiveAndExtract(mirrorDir: string, revision: string, sourceDir: string) {
   return new Promise<void>((resolve, reject) => {
-    const git = spawn("git", ["archive", "--format=tar", "HEAD"], {
-      cwd: repoDir,
+    const git = spawn("git", ["archive", "--format=tar", revision], {
+      cwd: mirrorDir,
       stdio: ["ignore", "pipe", "pipe"],
     });
     const tar = spawn("tar", ["-x", "-C", sourceDir], {
@@ -113,20 +112,90 @@ export async function getWorkspace(projectId: string) {
     revision: string | null;
     size_bytes: string | null;
     context_version: number | null;
+    last_checked_at: string | null;
+    prepare_duration_ms: number | null;
+    activity_status: string;
+    activity_error: string | null;
     error: string | null;
     updated_at: string;
   }>("SELECT * FROM project_workspaces WHERE project_id = $1", [projectId]);
   return result.rows[0] ?? null;
 }
 
-export async function prepareWorkspace(project: Project): Promise<{ path: string; revision: string; size: number }> {
+async function ensureMirror(project: Project, mirrorDir: string): Promise<{ revision: string; created: boolean }> {
+  const url = `https://github.com/${project.fullName}.git`;
+  const branch = project.defaultBranch || "HEAD";
+  const exists = existsSync(path.join(mirrorDir, "HEAD"));
+  if (!exists) {
+    rmSync(mirrorDir, { recursive: true, force: true });
+    await run("git", ["clone", "--bare", "--depth=1", "--single-branch", "--no-tags", url, mirrorDir], { timeoutMs: 180_000 });
+    const { stdout } = await run("git", ["rev-parse", "HEAD"], { cwd: mirrorDir, timeoutMs: 15_000 });
+    return { revision: stdout.trim(), created: true };
+  }
+  try {
+    await run("git", ["fetch", "--depth=1", "--no-tags", "origin", branch], { cwd: mirrorDir, timeoutMs: 120_000 });
+    const { stdout } = await run("git", ["rev-parse", "FETCH_HEAD"], { cwd: mirrorDir, timeoutMs: 15_000 });
+    return { revision: stdout.trim(), created: false };
+  } catch (error) {
+    // A corrupted or force-pushed mirror should not permanently poison a project.
+    if (!(error instanceof WorkspaceError)) throw error;
+    rmSync(mirrorDir, { recursive: true, force: true });
+    return ensureMirror(project, mirrorDir);
+  }
+}
+
+async function queueActivity(project: Project, revision: string): Promise<void> {
+  const key = `activity:${project.id}:${revision}`;
+  const existing = await query<{ status: string }>("SELECT status FROM processing_tasks WHERE dedup_key = $1", [key]);
+  if (existing.rows[0]?.status === "succeeded") {
+    await query(
+      `UPDATE project_workspaces SET activity_status = 'ready', activity_error = NULL, updated_at = now() WHERE project_id = $1`,
+      [project.id],
+    );
+    return;
+  }
+  await query(
+    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority, max_attempts)
+     VALUES ($1, 'activity', $2, 100, 3)
+     ON CONFLICT (dedup_key) DO UPDATE SET
+       status = CASE WHEN processing_tasks.status IN ('failed', 'blocked') THEN 'pending' ELSE processing_tasks.status END,
+       attempts = CASE WHEN processing_tasks.status IN ('failed', 'blocked') THEN 0 ELSE processing_tasks.attempts END,
+       lease_until = NULL, last_error = NULL, finished_at = NULL
+     WHERE processing_tasks.status IN ('failed', 'blocked')`,
+    [project.id, key],
+  );
+  await query(
+    `UPDATE project_workspaces SET activity_status = 'queued', activity_error = NULL, updated_at = now()
+     WHERE project_id = $1`,
+    [project.id],
+  );
+}
+
+export async function prepareWorkspace(project: Project, options: { force?: boolean } = {}): Promise<{ path: string; revision: string; size: number }> {
+  const started = Date.now();
   const base = path.join(/* turbopackIgnore: true */ workspacesDir(), project.id);
-  const repoDir = path.join(base, "repo");
-  const sourceDir = path.join(base, "source");
+  const mirrorDir = path.join(base, "mirror.git");
   const previous = await getWorkspace(project.id);
 
-  if (previous?.status === "ready" && (previous.context_version ?? 0) >= 3 && existsSync(/* turbopackIgnore: true */ previous.path ?? "") && hasWorkspaceContext(previous.path!)) {
+  if (!options.force && previous?.status === "ready" && (previous.context_version ?? 0) >= 3 && existsSync(/* turbopackIgnore: true */ previous.path ?? "")) {
     return { path: previous.path!, revision: previous.revision!, size: Number(previous.size_bytes ?? 0) };
+  }
+  if (options.force && previous?.status === "ready" && previous.revision && existsSync(/* turbopackIgnore: true */ previous.path ?? "")) {
+    try {
+      const remoteHead = await fetchRepoHead(project.fullName, project.defaultBranch);
+      if (remoteHead && remoteHead === previous.revision) {
+        await query(
+          `UPDATE project_workspaces
+           SET status = 'ready', last_checked_at = now(), prepare_duration_ms = $2, error = NULL, updated_at = now()
+           WHERE project_id = $1`,
+          [project.id, Date.now() - started],
+        );
+        await queueActivity(project, remoteHead);
+        return { path: previous.path!, revision: previous.revision!, size: Number(previous.size_bytes ?? 0) };
+      }
+    } catch {
+      // Fall through to the local mirror when GitHub HEAD is unavailable.
+    }
   }
 
   const total = await totalWorkspaceSize();
@@ -135,111 +204,77 @@ export async function prepareWorkspace(project: Project): Promise<{ path: string
   }
 
   await query(
-    `INSERT INTO project_workspaces (project_id, status, updated_at)
-     VALUES ($1, 'preparing', now())
-     ON CONFLICT (project_id) DO UPDATE SET status = 'preparing', error = NULL, updated_at = now()`,
+    `INSERT INTO project_workspaces (project_id, status, last_checked_at, error, updated_at)
+     VALUES ($1, 'preparing', now(), NULL, now())
+     ON CONFLICT (project_id) DO UPDATE SET status = 'preparing', error = NULL, last_checked_at = now(), updated_at = now()`,
     [project.id],
   );
-
-  rmSync(repoDir, { recursive: true, force: true });
-  rmSync(sourceDir, { recursive: true, force: true });
   mkdirSync(base, { recursive: true });
 
+  let tempDir: string | null = null;
   try {
-    await run("git", [
-      "clone",
-      "--depth=1",
-      "--single-branch",
-      "--no-tags",
-      `https://github.com/${project.fullName}.git`,
-      repoDir,
-    ], { timeoutMs: 180_000 });
+    const { revision } = await ensureMirror(project, mirrorDir);
+    const shortRevision = revision.slice(0, 12);
+    const sourceDir = path.join(base, `source-${shortRevision}`);
+    const existingSource = existsSync(sourceDir);
 
-    const { stdout: revisionOutput } = await run("git", ["rev-parse", "HEAD"], { cwd: repoDir, timeoutMs: 15_000 });
-    const revision = revisionOutput.trim();
-    mkdirSync(sourceDir, { recursive: true });
-    await archiveAndExtract(repoDir, sourceDir);
-    rmSync(repoDir, { recursive: true, force: true });
-
-    const contextDir = path.join(sourceDir, ".gitipiti-context");
-    mkdirSync(contextDir, { recursive: true });
-    const contextErrors: string[] = [];
-    const [issues, pulls, releases, commits] = await Promise.all([
-      fetchRepoIssues(project.fullName).catch((error) => { contextErrors.push(`issues: ${String(error)}`); return []; }),
-      fetchRepoPullRequests(project.fullName).catch((error) => { contextErrors.push(`pulls: ${String(error)}`); return []; }),
-      fetchRepoReleases(project.fullName).catch((error) => { contextErrors.push(`releases: ${String(error)}`); return []; }),
-      fetchRepoCommits(project.fullName).catch((error) => { contextErrors.push(`commits: ${String(error)}`); return []; }),
-    ]);
-    await Promise.all([
-      writeFile(path.join(contextDir, "issues.json"), JSON.stringify(issues, null, 2)),
-      writeFile(path.join(contextDir, "pull_requests.json"), JSON.stringify(pulls, null, 2)),
-      writeFile(path.join(contextDir, "releases.json"), JSON.stringify(releases, null, 2)),
-      writeFile(path.join(contextDir, "commits.json"), JSON.stringify(commits, null, 2)),
-      writeFile(path.join(contextDir, "meta.json"), JSON.stringify({
-        fullName: project.fullName,
-        revision,
-        fetchedAt: new Date().toISOString(),
-        counts: { issues: issues.length, pullRequests: pulls.length, releases: releases.length, commits: commits.length },
-        errors: contextErrors,
-      }, null, 2)),
-    ]);
-
-    await syncRepositoryActivity(project);
+    if (!existingSource) {
+      tempDir = path.join(base, `.source-${shortRevision}-${process.pid}-${Date.now()}`);
+      mkdirSync(tempDir, { recursive: true });
+      await archiveAndExtract(mirrorDir, revision, tempDir);
+      renameSync(tempDir, sourceDir);
+      tempDir = null;
+    }
 
     const size = await directorySize(sourceDir);
     if (size > maxWorkspaceBytes()) {
-      rmSync(base, { recursive: true, force: true });
+      rmSync(sourceDir, { recursive: true, force: true });
       throw new WorkspaceError(`Repository export is too large (${Math.round(size / 1024 / 1024)} MB)`, "too_large");
     }
 
+    const duration = Date.now() - started;
     await query(
       `UPDATE project_workspaces
-       SET status = 'ready', path = $2, revision = $3, size_bytes = $4, context_version = 3, error = NULL, updated_at = now()
+       SET status = 'ready', path = $2, revision = $3, size_bytes = $4, context_version = 3,
+           prepare_duration_ms = $5, last_checked_at = now(), error = NULL, updated_at = now()
        WHERE project_id = $1`,
-      [project.id, sourceDir, revision, size],
+      [project.id, sourceDir, revision, size, duration],
     );
+    await queueActivity(project, revision);
     return { path: sourceDir, revision, size };
   } catch (error) {
-    rmSync(base, { recursive: true, force: true });
+    if (tempDir) rmSync(tempDir, { recursive: true, force: true });
     const message = error instanceof Error ? error.message : "Workspace preparation failed";
     await query(
-      `UPDATE project_workspaces SET status = 'failed', error = $2, updated_at = now() WHERE project_id = $1`,
+      `UPDATE project_workspaces SET status = 'failed', error = $2, last_checked_at = now(), updated_at = now() WHERE project_id = $1`,
       [project.id, message.slice(0, 1000)],
     );
     throw error;
   }
 }
 
-export async function enqueueWorkspace(projectId: string, pushedAt: string | null): Promise<void> {
-  const key = `workspace:v3:${projectId}:${pushedAt ?? "unknown"}`;
+export async function enqueueWorkspace(projectId: string, pushedAt: string | null, options: { refresh?: boolean } = {}): Promise<void> {
+  const suffix = options.refresh ? ":refresh" : "";
+  const key = `workspace:v3:${projectId}:${pushedAt ?? "unknown"}${suffix}`;
   const [existing, current] = await Promise.all([
     query<{ status: string }>("SELECT status FROM processing_tasks WHERE dedup_key = $1", [key]),
     getWorkspace(projectId),
   ]);
-  if (existing.rows[0]?.status === "succeeded") {
-    if ((current?.context_version ?? 0) >= 3) {
-      await query(
-        "UPDATE project_workspaces SET status = 'ready', error = NULL, updated_at = now() WHERE project_id = $1 AND status <> 'ready'",
-        [projectId],
-      );
-      return;
-    }
-    await query(
-      "UPDATE processing_tasks SET status = 'pending', attempts = 0, lease_until = NULL, last_error = NULL WHERE dedup_key = $1",
-      [key],
-    );
+  if (!options.refresh && existing.rows[0]?.status === "succeeded" && (current?.context_version ?? 0) >= 3) {
+    return;
+  }
+  if (options.refresh && existing.rows[0]?.status === "pending") {
+    return;
   }
   await query(
-    `INSERT INTO processing_tasks (project_id, task_type, dedup_key)
-     VALUES ($1, 'workspace', $2)
-     ON CONFLICT (dedup_key) DO NOTHING`,
-    [projectId, key],
-  );
-  await query(
-    `UPDATE processing_tasks
-     SET status = 'pending', attempts = 0, lease_until = NULL, last_error = NULL
-     WHERE dedup_key = $1 AND status = 'failed'`,
-    [key],
+    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, payload, priority, max_attempts)
+     VALUES ($1, 'workspace', $2, $3::jsonb, 300, 2)
+     ON CONFLICT (dedup_key) DO UPDATE SET
+       status = 'pending', attempts = 0, lease_until = NULL, last_error = NULL,
+       finished_at = NULL, priority = GREATEST(processing_tasks.priority, 300),
+       payload = EXCLUDED.payload
+     WHERE processing_tasks.status IN ('failed', 'succeeded')`,
+    [projectId, key, JSON.stringify({ refresh: Boolean(options.refresh) })],
   );
   await query(
     `INSERT INTO project_workspaces (project_id, status, updated_at)

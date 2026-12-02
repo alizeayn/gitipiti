@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n";
 const labels = {
   ready: "summaryReady",
   processing: "summaryProcessing",
+  partial: "summaryPartial",
   queued: "summaryQueued",
   pending: "summaryPending",
   blocked: "summaryBlocked",
@@ -16,7 +17,7 @@ export function StatusBadge({ status, locale }: { status: SummaryStatus; locale:
   if (status === "ready") {
     return <span className="badge badge-ready"><CheckCircle2 size={12} />{label}</span>;
   }
-  if (status === "processing") {
+  if (status === "processing" || status === "partial") {
     return <span className="badge badge-processing"><Loader2 size={12} className="animate-spin" />{label}</span>;
   }
   if (status === "blocked") {

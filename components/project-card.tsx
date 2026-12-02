@@ -4,6 +4,7 @@ import type { Locale, Project } from "@/lib/types";
 import { formatNumber, truncate } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 import { StatusBadge } from "@/components/status-badge";
+import { NewBadge, RelativeTime } from "@/components/relative-time";
 import { FeedbackButtons } from "@/components/feedback-buttons";
 
 function sourceLabel(project: Project, locale: Locale): string {
@@ -18,6 +19,7 @@ export function ProjectCard({ project, locale, onFeedbackChanged }: { project: P
   const reason = project.recommendationReason?.reasons[0];
   const isExploration = project.recommendationReason?.explorationSlot;
   const match = project.recommendationReason?.matches.length && project.recommendationScore > 0 ? Math.round(project.recommendationScore) : null;
+  const updated = project.pushedAt ?? project.githubUpdatedAt;
 
   return (
     <article className="project-card group">
@@ -25,6 +27,7 @@ export function ProjectCard({ project, locale, onFeedbackChanged }: { project: P
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted)]">
           <span className="project-source" dir="auto">{sourceLabel(project, locale)}</span>
           {project.trendRank ? <span className="project-rank mono">#{project.trendRank}</span> : null}
+          <NewBadge value={project.githubCreatedAt} locale={locale} />
           {isExploration ? (
             <span className="project-source project-source-explore"><Compass size={11} />{t(locale, "tasteExplore")}</span>
           ) : null}
@@ -58,7 +61,7 @@ export function ProjectCard({ project, locale, onFeedbackChanged }: { project: P
 
       <div className="project-summary">
         <p className="line-clamp-2 text-[12.5px] leading-6 text-[var(--text)]">
-          {summary ? truncate(summary, 180) : t(locale, project.summaryStatus === "pending" ? "deferredAnalysis" : project.summaryStatus === "queued" ? "summaryQueued" : "summaryNotReady")}
+          {summary ? truncate(summary, 180) : t(locale, project.summaryStatus === "pending" ? "deferredAnalysis" : project.summaryStatus === "queued" || project.summaryStatus === "partial" ? "summaryPending" : "summaryNotReady")}
         </p>
       </div>
 
@@ -76,6 +79,7 @@ export function ProjectCard({ project, locale, onFeedbackChanged }: { project: P
           <span className="inline-flex items-center gap-1"><Star size={12} />{formatNumber(project.stars, locale)}</span>
           <span className="hidden items-center gap-1 sm:inline-flex"><GitFork size={12} />{formatNumber(project.forks, locale)}</span>
           {project.starsGained ? <span className="inline-flex items-center gap-1 text-[var(--accent)]"><TrendingUp size={12} />+{formatNumber(project.starsGained, locale)}</span> : null}
+          {updated ? <span className="hidden text-[var(--muted)] sm:inline">{t(locale, "updated")} <RelativeTime value={updated} locale={locale} /></span> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <FeedbackButtons projectId={project.id} initial={project.feedback} locale={locale} compact onChanged={() => onFeedbackChanged?.()} />
