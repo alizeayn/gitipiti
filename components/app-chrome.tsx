@@ -21,7 +21,7 @@ export function AppChrome({
   return (
     <>
       {header}
-      <main className="pb-24 md:pb-12">{children}</main>
+      <main className="pb-24 md:pb-10">{children}</main>
       {footer}
       {mobileNav}
     </>

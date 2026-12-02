@@ -14,6 +14,8 @@ live outside this directory in `reports/` and are intentionally not published.
 | [`architecture/agent-chat.md`](architecture/agent-chat.md) | Chat routes, isolated agent, activity data API, persistence, and UI behavior. |
 | [`architecture/discovery-and-recommendations.md`](architecture/discovery-and-recommendations.md) | Scale-ready discovery, manual intake, limits, and explainable recommendations. |
 | [`architecture/performance-and-freshness.md`](architecture/performance-and-freshness.md) | Recent sorting, metadata refresh, summary lanes, and fast snapshots. |
+| [`architecture/shared-pool-and-regeneration.md`](architecture/shared-pool-and-regeneration.md) | Shared summaries, owner scopes, attribution, update detection, and manual regeneration. |
+| [`ui/design-system.md`](ui/design-system.md) | Neutral design tokens, components, responsive rules, and PWA behavior. |
 | [`architecture/implementation-status.md`](architecture/implementation-status.md) | Implemented-vs-target status and verified behavior. |
 | [`architecture/decisions/`](architecture/decisions/) | Architecture Decision Records (ADRs). |
 | [`database/schema-draft.md`](database/schema-draft.md) | Draft data model plus the implemented issue/PR activity tables. |
@@ -54,3 +56,4 @@ not create empty placeholder documents without content.
 | [0006](architecture/decisions/0006-shared-server-isolation.md) | Shared test server isolation and deployment | Proposed |
 | [0007](architecture/decisions/0007-discovery-scaling-and-recommendations.md) | Scale discovery asynchronously and personalize with explicit exploration | Accepted |
 | [0008](architecture/decisions/0008-performance-and-freshness.md) | Freshness, bounded parallelism, and cached snapshots | Accepted |
+| [0009](architecture/decisions/0009-shared-summary-pool-and-explicit-regeneration.md) | Shared summary pool and explicit regeneration | Accepted |

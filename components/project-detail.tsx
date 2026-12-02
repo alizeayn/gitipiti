@@ -12,7 +12,6 @@ import {
   Loader2,
   MessageSquare,
   RefreshCw,
-  Sparkles,
   Star,
 } from "lucide-react";
 import type { Locale, Project } from "@/lib/types";
@@ -20,6 +19,8 @@ import { direction, t } from "@/lib/i18n";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { StatusBadge } from "@/components/status-badge";
 import { FeedbackButtons } from "@/components/feedback-buttons";
+import { SaveButton } from "@/components/save-button";
+import { Button, buttonClass } from "@/components/ui/button";
 
 const sectionKeys = ["overview", "problem", "status", "traction", "stack", "architecture", "contribution"] as const;
 const sectionLabelKeys = {
@@ -86,7 +87,9 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
           <div className="flex flex-wrap items-center gap-2">
             {project.isManual ? <span className="chip chip-accent">{t(locale, "manualProject")}</span> : <span className="chip chip-accent">{project.sources.includes("trending") ? t(locale, "trendingSource") : project.sources.includes("explore") ? t(locale, "exploreSource") : t(locale, "searchSource")}</span>}
             {project.trendRank ? <span className="chip mono">#{project.trendRank}</span> : null}
-            {score !== null ? <span className="match-pill"><Sparkles size={11} />{formatNumber(score, locale)}% {t(locale, "match")}</span> : null}
+            {score !== null ? <span className="match-pill">{formatNumber(score, locale)}% {t(locale, "match")}</span> : null}
+            {project.summaryOutdated ? <span className="chip">{t(locale, "summaryOutdated")}</span> : null}
+            {project.summaryModel && project.summarySections ? <span className="chip mono" title={t(locale, "generatedBy")}>{project.summaryModel}</span> : null}
             <StatusBadge status={project.summaryStatus} locale={locale} />
           </div>
           <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight md:text-3xl">
@@ -102,13 +105,14 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <SaveButton projectId={project.id} initial={project.saved} locale={locale} labeled />
           <FeedbackButtons projectId={project.id} initial={project.feedback} locale={locale} />
-          <Link href={`/chat/${project.id}`} className="btn btn-primary">
-            <MessageSquare size={15} />
+          <Link href={`/chat/${project.id}`} className={buttonClass({ variant: "primary", size: "sm" })}>
+            <MessageSquare size={14} />
             {t(locale, "chatTitle")}
           </Link>
-          <a href={project.htmlUrl} target="_blank" rel="noreferrer" className="btn">
-            <ExternalLink size={15} />
+          <a href={project.htmlUrl} target="_blank" rel="noreferrer" className={buttonClass({ size: "sm" })}>
+            <ExternalLink size={14} />
             {t(locale, "openGitHub")}
           </a>
         </div>
@@ -130,7 +134,7 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
               <p className="mt-0.5 text-xs opacity-90">{project.summaryError || t(locale, "settingsProviderBlocked")}</p>
             </div>
           </div>
-          <Link href="/settings" className="btn">{t(locale, "settings")}</Link>
+          <Link href="/settings" className={buttonClass({ size: "sm" })}>{t(locale, "settings")}</Link>
         </div>
       ) : null}
 
@@ -143,10 +147,10 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
               <p className="mt-0.5 text-xs opacity-90">{project.summaryError || t(locale, "errorGeneric")}</p>
             </div>
           </div>
-          <button type="button" className="btn" onClick={retry} disabled={retrying}>
+          <Button size="sm" onClick={retry} disabled={retrying}>
             {retrying ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
             {t(locale, "tryAgain")}
-          </button>
+          </Button>
         </div>
       ) : null}
       {retryError ? <p className="mt-2 text-xs text-[var(--danger)]">{retryError}</p> : null}
@@ -162,10 +166,8 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
                 return (
                   <section key={key} className="card p-4 md:p-5">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-                        <Sparkles size={14} />
-                      </span>
-                      <h2 className="text-sm font-semibold">{t(locale, sectionLabelKeys[key])}</h2>
+                      <span className="font-mono text-[10px] text-[var(--muted)]">{String(sectionKeys.indexOf(key) + 1).padStart(2, "0")}</span>
+                    <h2 className="text-[13px] font-semibold">{t(locale, sectionLabelKeys[key])}</h2>
                     </div>
                     <div
                       className="prose-summary mt-3"
@@ -190,10 +192,10 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
                 {t(locale, "generatedBy")} <span className="mono">{project.summaryModel ?? "—"}</span>
                 {project.summaryGeneratedAt ? ` · ${formatDate(project.summaryGeneratedAt, locale)}` : ""}
               </span>
-              <button type="button" className="btn btn-ghost" onClick={retry} disabled={retrying}>
+              <Button variant="ghost" size="sm" onClick={retry} disabled={retrying}>
                 {retrying ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                {t(locale, "refreshSummary")}
-              </button>
+                {project.summaryOutdated ? t(locale, "updateSummary") : t(locale, "refreshSummary")}
+              </Button>
             </div>
           ) : null}
         </div>
@@ -203,7 +205,7 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
             <div className="surface p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold">{t(locale, "whyRecommended")}</h2>
-                <span className="match-pill"><Sparkles size={11} />{formatNumber(score, locale)}%</span>
+                <span className="match-pill">{formatNumber(score, locale)}%</span>
               </div>
               <div className="mt-3 space-y-2">
                 {reasons.slice(0, 3).map((reason) => <p key={reason} className="text-[11px] leading-5 text-[var(--muted)]">{reason}</p>)}

@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document status | Draft v0.8 — Stage 5 demo implementation |
-| Project stage | Stage 5 — freshness, summary throughput, and fast repository snapshots |
+| Document status | Draft v0.9 — Stage 6 demo implementation |
+| Project stage | Stage 6 — compact, GitHub-inspired product interface |
 | Last updated | 2026-11-30 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
@@ -3096,7 +3096,20 @@ be replaced without application changes.
 - Smoke-chat test covering workspace preparation, streamed answer, citations,
   and persistence.
 
-### Stage 5 demo additions (current)
+### Stage 6 demo additions (current)
+
+- GitHub-inspired neutral design tokens, compact controls, consistent radii, and glass surfaces for navigation and menus.
+- Compact Discover header with inline metrics, taste popover, repository-first hierarchy, and removed marketing copy.
+- Owner-scoped saved repositories and a dedicated Saved collection.
+- Shared canonical summaries with summary-version history/model attribution and
+  explicit owner-funded regeneration; repository pushes no longer auto-trigger
+  LLM work.
+- Standalone PWA manifest, icons, service worker, iOS metadata, safe-area
+  viewport, and full-screen/standalone display overrides.
+- Text-first repository cards, icon-only mobile navigation, compact language menu, and a centered minimalist chat header/composer.
+- Responsive/mobile overflow safeguards and reusable button/design primitives.
+
+### Stage 5 demo additions
 
 - GitHub `created_at`/`updated_at` persistence, metadata refresh/backfill, and
   Recent/Newest/For you sort modes; the Discover default is now Recent.
@@ -3162,3 +3175,4 @@ be replaced without application changes.
 | 2026-11-30 | 0.6 | First-class chat routes, synchronized issue/PR data layer, authenticated agent data API, Markdown/code/table rendering, and scroll reliability. |
 | 2026-11-30 | 0.7 | Async scaled discovery, Explore/topic sources, manual repository intake, explainable personalization with exploration, and the polished Discover/chat UX. |
 | 2026-12-02 | 0.8 | Recent/new metadata sorting, metadata backfill, parallel/partial summaries, cached fast snapshots, activity lanes, and runtime cache. |
+| 2026-12-03 | 0.9 | Compact GitHub-inspired UI system, mobile overflow fixes, icon-only navigation, language menu, and focused chat header. |

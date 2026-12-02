@@ -53,7 +53,7 @@ export function ProjectSwitcher({
     <div ref={rootRef} className="relative min-w-0">
       <button
         type="button"
-        className="flex max-w-[min(70vw,20rem)] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-start text-[13px] font-semibold shadow-sm hover:border-[var(--border-strong)]"
+        className="flex h-8 max-w-[min(56vw,18rem)] items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-start text-[11px] font-semibold shadow-sm hover:border-[var(--border-strong)]"
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -61,18 +61,19 @@ export function ProjectSwitcher({
         <span className="min-w-0 truncate">
           {selected ? <bdi dir="ltr">{selected.fullName}</bdi> : t(locale, "chatSelectRepository")}
         </span>
-        <ChevronDown size={14} className={`shrink-0 text-[var(--muted)] transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown size={12} className={`shrink-0 text-[var(--muted)] transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open ? (
-        <div className="absolute start-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl">
+        <div className="project-switcher-menu">
           <div className="relative border-b border-[var(--border)] p-2">
-            <Search size={14} className="pointer-events-none absolute inset-y-0 start-4 my-auto text-[var(--muted)]" />
+            <Search size={13} className="pointer-events-none absolute inset-y-0 start-3 my-auto text-[var(--muted)]" />
             <input
               autoFocus
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="input h-9 ps-9 text-xs"
+              className="input h-8 text-xs"
+              style={{ paddingInlineStart: "2.2rem" }}
               placeholder={t(locale, "chatSearchRepository")}
               aria-label={t(locale, "chatSearchRepository")}
             />
@@ -82,12 +83,12 @@ export function ProjectSwitcher({
               <button
                 key={project.id}
                 type="button"
-                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-start hover:bg-[var(--surface-2)]"
+                className="flex w-full items-center gap-2 rounded-[var(--radius-xs)] px-2 py-1.5 text-start hover:bg-[var(--surface-2)]"
                 onClick={() => select(project)}
                 role="option"
                 aria-selected={project.id === selectedId}
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-2)] text-[10px] font-bold text-[var(--accent)]">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-xs)] bg-[var(--surface-2)] text-[9px] font-bold text-[var(--muted)]">
                   {project.owner.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">

@@ -72,8 +72,10 @@ export type Project = {
   summaryModel: string | null;
   summarySections: SummarySections | null;
   summaryGeneratedAt: string | null;
+  summaryOutdated: boolean;
   summaryError: string | null;
   feedback: "like" | "dislike" | null;
+  saved: boolean;
 };
 
 export type DiscoveryResult = {

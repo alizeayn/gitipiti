@@ -11,12 +11,15 @@ actually matter.
 
 ## Status
 
-**Stage 5 — Fresher feeds, faster summaries, and near-instant repository snapshots (demo live).**
+**Stage 6 — A compact, GitHub-inspired product interface (demo live).**
 The app now includes:
 - single-owner authentication;
 - asynchronous discovery across GitHub Trending, Explore, and topic/rising-repository Search with bounded metadata concurrency and incremental new-project intake;
 - manual repository intake by URL through the same durable analysis pipeline;
 - GitHub created/updated metadata, recent-first and newest-first feeds, and background metadata refresh;
+- owner-scoped saved repositories with a dedicated Saved collection;
+- a shared repository/summary pool with summary version and model attribution, explicit manual regeneration, and no automatic token spend on repository pushes;
+- a GitHub-inspired neutral design system, compact mobile dock, and installable standalone PWA;
 - parallel summary groups, two summary workers, quick partial profiles, and summary backfill;
 - cached bare mirrors, versioned snapshots, async activity sync, update checks, and warm agent runtime reuse;
 - an explainable recommendation score built from likes/dislikes, project features, freshness, quality, and deliberate exploration;
@@ -37,7 +40,7 @@ The app now includes:
   responsive tables.
 
 Still incomplete: scheduled discovery runs, historical star-velocity snapshots,
-Drizzle migrations, pg-boss, Better Auth, PWA offline support, multi-repository
+Drizzle migrations, pg-boss, Better Auth, full multi-user accounts, multi-repository
 sandbox containment, and the full committed Playwright/agent-eval suite. See the private `reports/` directory for the
 detailed stage report. The temporary deployment hostname is intentionally not
 recorded in this public repository.
@@ -79,8 +82,8 @@ recorded in this public repository.
 | Agent | Pi Agent in a dedicated container, read-only workspace tools, thinking level `medium` | Implemented |
 | Auth | Single-owner password/session now; Better Auth planned | Implemented demo |
 | Deployment | Docker Compose on the shared test server, isolated network/volumes, resource limits, existing nginx | Implemented demo |
-| PWA | Serwist + Next.js manifest | Proposed |
-| Testing | Vitest + HTTP/smoke-chat now; Testcontainers, Playwright, MSW, agent evals planned | Partial |
+| PWA | Standalone manifest, service worker, iOS metadata, safe-area viewport | Implemented demo |
+| Testing | Vitest + HTTP/chat/discovery smoke; benchmark tooling; Testcontainers/Playwright/agent evals planned | Partial |
 
 All proposed decisions, alternatives, and open questions are recorded in
 [`spec.md`](spec.md) and the [architecture decision records](docs/architecture/decisions/).

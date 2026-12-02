@@ -9,6 +9,8 @@ import { refreshProjectMetadata, runDiscoveryTask, runManualDiscoveryTask } from
 import { fetchGitHubRateLimit, fetchRepoMetadata } from "../lib/github";
 import { mapWithConcurrency } from "../lib/discovery-config";
 import { refreshRecommendationScores } from "../lib/recommendation-store";
+import { currentOwnerKey } from "../lib/owner";
+import { isSummaryOutdated } from "../lib/summary-meta";
 import { LlmError } from "../lib/llm";
 import type { Project } from "../lib/types";
 
@@ -90,9 +92,9 @@ async function loadProject(id: string): Promise<Project | null> {
   const result = await getPool().query(
     `SELECT p.*, f.value AS feedback
      FROM projects p
-     LEFT JOIN feedback f ON f.project_id = p.id
+     LEFT JOIN owner_feedback f ON f.project_id = p.id AND f.owner_key = $2
      WHERE p.id = $1`,
-    [id],
+    [id, currentOwnerKey()],
   );
   const row = result.rows[0];
   if (!row) return null;
@@ -128,8 +130,10 @@ async function loadProject(id: string): Promise<Project | null> {
     summaryModel: row.summary_model,
     summarySections: row.summary_sections,
     summaryGeneratedAt: row.summary_generated_at?.toISOString?.() ?? row.summary_generated_at,
+    summaryOutdated: isSummaryOutdated({ hasSummary: Boolean(row.summary_sections), generatedAt: row.summary_generated_at, pushedAt: row.pushed_at }),
     summaryError: row.summary_error,
     feedback: row.feedback,
+    saved: false,
   };
 }
 
@@ -196,12 +200,14 @@ async function processTask(task: TaskRow) {
     fetchTopLevelPaths(project.fullName).catch(() => []),
   ]);
 
-  const model = await getModelForPurpose("summary");
+  const ownerKey = typeof task.payload?.ownerKey === "string" ? task.payload.ownerKey : currentOwnerKey();
+  const model = await getModelForPurpose("summary", ownerKey);
   const summary = await generateSummary({
     project,
     readme,
     paths,
     model,
+    ownerKey,
     onPartial: async (partial) => {
       await getPool().query(
         `UPDATE projects
@@ -214,16 +220,23 @@ async function processTask(task: TaskRow) {
     },
   });
 
+  const revision = project.pushedAt ?? project.githubUpdatedAt ?? "unknown";
   await getPool().query(
     `UPDATE projects
-     SET summary_status = 'ready', summary_model = $2, summary_sections = $3::jsonb,
+     SET summary_status = 'ready', summary_model = $2, summary_revision = $3,
+         summary_generated_by = $4, summary_sections = $5::jsonb,
          summary_generated_at = now(), summary_error = NULL
      WHERE id = $1`,
-    [task.project_id, model, JSON.stringify(summary)],
+    [task.project_id, model, revision, ownerKey, JSON.stringify(summary)],
+  );
+  await getPool().query(
+    `INSERT INTO summary_versions (project_id, revision, model, generated_by, source, sections)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+    [task.project_id, revision, model, ownerKey, task.payload?.force ? "manual" : "discovery", JSON.stringify(summary)],
   );
   await completeTask(task.id);
-  await refreshRecommendationScores();
-  log("task.succeeded", { taskId: task.id, projectId: task.project_id, model });
+  await refreshRecommendationScores(ownerKey);
+  log("task.succeeded", { taskId: task.id, projectId: task.project_id, model, ownerKey });
 }
 
 async function failTask(task: TaskRow, error: unknown) {
@@ -276,18 +289,19 @@ async function queuePendingSummaries(limit: number): Promise<number> {
        ORDER BY COALESCE(p.pushed_at, p.discovered_at) DESC, p.recommendation_score DESC
        LIMIT $1
      ), inserted AS (
-       INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority)
+       INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority, payload)
        SELECT id, 'summary',
               'summary:' || id::text || ':' || COALESCE(pushed_at::text, 'unknown') || ':' || CURRENT_DATE::text,
-              LEAST(100, GREATEST(0, recommendation_score::int))
+              LEAST(100, GREATEST(0, recommendation_score::int)),
+              jsonb_build_object('ownerKey', $2::text, 'source', 'backfill')
        FROM candidates
-       ON CONFLICT (dedup_key) DO NOTHING
+       ON CONFLICT DO NOTHING
        RETURNING project_id
      )
      UPDATE projects SET summary_status = 'queued', summary_error = NULL
      WHERE id IN (SELECT project_id FROM inserted)
      RETURNING id AS project_id`,
-    [limit],
+    [limit, currentOwnerKey()],
   );
   return result.rowCount ?? 0;
 }

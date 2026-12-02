@@ -1,5 +1,6 @@
 import { query } from "./db";
 import { balancedRank, buildInterestProfile, scoreProject, type RecommendationProject } from "./recommendations";
+import { currentOwnerKey } from "./owner";
 import type { Project } from "./types";
 
 type ScoringRow = {
@@ -23,15 +24,16 @@ function iso(value: Date | string | null): string | null {
   return value instanceof Date ? value.toISOString() : value;
 }
 
-export async function refreshRecommendationScores(): Promise<void> {
+export async function refreshRecommendationScores(ownerKey = currentOwnerKey()): Promise<void> {
   const result = await query<ScoringRow>(
     `SELECT p.id, p.language, p.topics, p.description, p.summary_sections, p.stars,
             p.forks, p.stars_gained, p.source, p.sources, p.discovered_at, p.pushed_at,
             f.value AS feedback
      FROM projects p
-     LEFT JOIN feedback f ON f.project_id = p.id
+     LEFT JOIN owner_feedback f ON f.project_id = p.id AND f.owner_key = $1
      ORDER BY p.discovered_at DESC
      LIMIT 1000`,
+    [ownerKey],
   );
   const projects: RecommendationProject[] = result.rows.map((row) => ({
     id: row.id,

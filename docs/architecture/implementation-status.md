@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 5 demo — implemented subset, deployed, and released |
-| Last updated | 2026-12-02 |
+| Status | Stage 6 demo — UI redesign, saved collections, PWA, and shared pool |
+| Last updated | 2026-12-03 |
 | Target architecture | [`spec.md`](../../spec.md), [ADRs](decisions/) |
 | Setup | [`docs/development/setup.md`](../development/setup.md) |
 
@@ -26,7 +26,11 @@
 | Chat | `/chat` landing, searchable switcher, immersive `/chat/[id]` with desktop sidebar and mobile layout; empty prompts; streaming SSE; citations; scroll anchoring; update check |
 | Rendering | Sanitized GFM Markdown, highlighted LTR code blocks, responsive tables, bidi isolation, EN/FA direction |
 | LLM settings | Encrypted owner key, validation, per-purpose models, provider status, retry/resume |
-| UI | Recent/For you/Newest/Manual Discover views, taste card, discovery status, progressive feed, manual-add sheet, project detail insight, active navigation, dark/RTL |
+| UI | Neutral GitHub-inspired token system, compact Discover header, inline metrics, text-first repository cards, taste popover, project detail insight, RTL/dark; 320–430 px overflow checked |
+| Saved | Owner-scoped bookmark collection, save/unsave API, `/saved` page, filled bookmark state on cards/detail, Saved desktop nav and floating mobile dock |
+| PWA | Manifest (standalone/fullscreen, 192/512/maskable icons, shortcuts), service worker static/navigation fallback, iOS standalone metadata, safe-area/`viewport-fit=cover`, 100dvh chat |
+| Shared pool | Canonical shared summaries, owner-scoped saved/feedback/LLM settings, `summary_versions` history, minimal model attribution, explicit update indicator and manual owner-funded regeneration; no auto regeneration on push |
+| Tests | 56 unit tests (14 files), HTTP/chat/discovery smoke, typecheck/build, manual shared-pool regeneration test |
 | Ops | Docker Compose web/worker/agent/postgres + runtime-init, resource limits, private network, loopback web, nginx/TLS, health endpoints, structured logs |
 | Tests | 52 unit tests (13 files), HTTP/chat/discovery smoke, typecheck/build, benchmark tooling |
 
@@ -55,12 +59,12 @@
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Pass |
-| `pnpm test` | 52 tests / 13 files pass |
+| `pnpm test` | 56 tests / 14 files pass |
 | `pnpm build` | Pass (Next.js standalone) |
 | Repository ordering | `/api/projects?sort=recent` returned GitHub `pushed_at` order (latest first); `/api/projects?sort=new` uses GitHub creation time |
 | Metadata | 583/598 projects have GitHub creation metadata; 598/598 metadata checks recorded; 404/451 repositories are checked rather than retried forever |
 | Summary baseline | 102 calls, p50 42,375 ms, avg 43,487 ms before Stage 5 |
-| Summary after | 665 group calls, p50 16,669 ms; 219 summary tasks p50 19 s; direct local full profile 27.9 s, first partial 19.5 s |
+| Summary after | Stage 5: 665 group calls p50 16,669 ms; 219 tasks p50 19 s. Stage 6 preserves the pipeline while removing automatic regeneration. |
 | Summary concurrency | 2 lanes; observed 7–18 s task completions for small repositories; backfill replenishes pending work |
 | Workspace source | 1 MB first preparation 3.7–3.9 s; same-SHA/update check 0.9–2.1 s; 22 MB first download 32.6 s (network-bound) |
 | Activity separation | 1 MB activity sync 1.4 s after source ready; source readiness no longer waits for issues/PRs |
@@ -70,21 +74,28 @@
 | Discovery smoke | Async run and invalid manual URL pass locally |
 | Deployed discovery | 120 candidates, 104 new, 20 queued, 95 deferred in 33 s |
 | Deployed smoke | Health/auth/summary/feedback/settings pass at v0.5.0 |
-| Release | v0.5.0 tag, CI and Release workflow succeeded |
+| Release | v0.6.0 release workflow pending final commit/tag |
 | Deployed chat | Passed at v0.5.0 (workspace ready, streamed answer, persistence) |
 | GitHub rate limit | Core limit 5,000 exhausted during the large metadata backfill/discovery burst; added a rate guard, lower backfill defaults, and explicit retry/backoff behavior |
-| UI | Desktop/mobile Discover, detail, chat; no horizontal overflow; RTL/dark checked |
+| Mobile layout | Discover/Saved/Project/Chat/Settings: no document overflow at 320, 360, 390, 430 px |
+| UI | Compact header, inline metrics, text-first cards, taste popover, centered chat selector, icon-only send, floating 4-item dock; no console errors |
+| PWA | `/manifest.webmanifest` standalone/fullscreen; apple meta; 192/512/maskable/apple icons return 200; service worker registered; `viewport-fit=cover` |
+| Saved | API save/un-save and `/saved` UI pass; bookmarks owner-scoped |
+| Shared pool | 806 summary versions (no duplicate version keys), existing summaries migrated; `summary_versions` model/owner/revision metadata present |
+| Manual regeneration | API regenerated a shared summary with owner model/key; status partial→ready; `summaryOutdated` cleared; manual version recorded |
+| Owner scoping | `owner_settings`, `owner_feedback`, `saved_projects` populated; new LLM calls carry `owner_key`; global app settings/feedback migrated |
+| Discovery freshness | Recent API ordering verified; 598 projects, 583 with GitHub creation metadata; final 120-candidate run 33s |
 | Server coexistence | Dedicated Compose project, no 80/443 bind, resource limits preserved |
-| Disk | 2.9 GB free after v0.5.0 images and removal of old tags |
+| Disk | 2.3 GB free after v0.6.0 images and cache prune |
 
 ---
 
 ## 4. Next increments
 
-1. The discovery retry after GitHub core reset succeeded (120 candidates, 104 new, 33 s).
-2. Add a full GitHub rate-limit governor with ETag/cursor use and reserved Search/API budgets.
-3. Add scheduled discovery and metadata/activity refresh.
-4. Evaluate larger-repository snapshot strategies (tarball/sparse partial) for the 10-second target.
-5. Add Testcontainers integration and committed Playwright E2E/visual/axe tests.
-6. Evaluate summary quality against a golden bilingual set while tuning section groups.
+1. Add multi-user authentication/OAuth and bind owner scope to authenticated identities.
+2. Add scheduled discovery and metadata/activity refresh.
+3. Add a full GitHub rate-limit governor with ETag/cursor use and reserved Search/API budgets.
+4. Add summary-version history UI and an owner model picker on the project page.
+5. Evaluate larger-repository snapshot strategies (tarball/sparse partial) for the 10-second target.
+6. Add Testcontainers integration and committed Playwright E2E/visual/axe tests.
 7. Harden per-project sandboxing for multi-user/private usage.

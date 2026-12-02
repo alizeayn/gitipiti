@@ -114,6 +114,7 @@ export async function generateSummary(options: {
   readme: string | null;
   paths: string[];
   model: string;
+  ownerKey?: string;
   onPartial?: (sections: Partial<SummarySections>) => Promise<void> | void;
 }): Promise<SummarySections> {
   const parts = await Promise.all(SUMMARY_GROUPS.map(async (group) => {
@@ -140,6 +141,7 @@ export async function generateSummary(options: {
         json: true,
         purpose: "summary",
         projectId: options.project.id,
+        ownerKey: options.ownerKey,
       });
       try {
         const parsed = group.schema.parse(parseJson(content)) as Partial<SummarySections>;

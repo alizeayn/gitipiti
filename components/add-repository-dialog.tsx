@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Github, Loader2, Plus, X } from "lucide-react";
 import type { Locale } from "@/lib/types";
 import { t } from "@/lib/i18n";
+import { Button } from "@/components/ui/button";
 
 type ManualResult = {
   runId: string;
@@ -82,11 +83,11 @@ export function AddRepositoryDialog({
         <button type="button" className="icon-btn absolute end-3 top-3" onClick={onClose} aria-label={t(locale, "repositoryClose")}>
           <X size={17} />
         </button>
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
-          <Github size={21} />
+        <div className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--surface-2)] text-[var(--text)]">
+          <Github size={17} strokeWidth={1.8} />
         </div>
-        <h2 id="add-repository-title" className="mt-4 text-xl font-semibold tracking-tight">{t(locale, "addRepositoryTitle")}</h2>
-        <p className="mt-1.5 text-sm leading-6 text-[var(--muted)]">{t(locale, "addRepositorySubtitle")}</p>
+        <h2 id="add-repository-title" className="mt-3 text-base font-semibold tracking-tight">{t(locale, "addRepositoryTitle")}</h2>
+        <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{t(locale, "addRepositorySubtitle")}</p>
         <form className="mt-5" onSubmit={submit}>
           <label htmlFor="repository-url" className="label">{t(locale, "repositoryUrl")}</label>
           <div className="relative">
@@ -107,12 +108,12 @@ export function AddRepositoryDialog({
           </div>
           <p className="hint mt-2">{t(locale, "addRepositoryHint")}</p>
           {error ? <p className="mt-2 text-xs text-[var(--danger)]" role="alert">{error}</p> : null}
-          <div className="mt-5 flex items-center justify-end gap-2">
-            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={pending}>{t(locale, "repositoryClose")}</button>
-            <button type="submit" className="btn btn-primary" disabled={pending || !url.trim()}>
-              {pending ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
+          <div className="mt-4 flex items-center justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={onClose} disabled={pending}>{t(locale, "repositoryClose")}</Button>
+            <Button type="submit" variant="primary" size="sm" disabled={pending || !url.trim()}>
+              {pending ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
               {pending ? t(locale, "addingRepository") : t(locale, "addRepositoryCta")}
-            </button>
+            </Button>
           </div>
         </form>
       </section>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ChevronLeft, GitBranch, Loader2, MessageSquare, RefreshCw, Settings2, Sparkles, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, GitBranch, Loader2, MessageSquare, RefreshCw, Settings2, Square } from "lucide-react";
 import type { ChatMessage, ChatProject } from "@/lib/chat";
 import type { Locale, Project } from "@/lib/types";
 import { detectLanguage } from "@/lib/language";
@@ -312,12 +312,16 @@ export function ChatConversation({
         </div>
       </aside>
       <div className="chat-main">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--border)] px-2.5 md:px-5">
+      <header className="relative flex h-12 shrink-0 items-center gap-2 border-b border-[var(--border)] px-2 md:px-4">
         <Link href="/chat" className="icon-btn shrink-0" aria-label={t(locale, "chat")}>
-          <ChevronLeft size={18} className="arrow-back" />
+          <ChevronLeft size={17} className="arrow-back" />
         </Link>
-        <ProjectSwitcher projects={projects} selectedId={project.id} locale={locale} />
-        <div className="ms-auto flex items-center gap-2">
+        <div className="pointer-events-none absolute inset-x-0 flex justify-center">
+          <div className="pointer-events-auto min-w-0">
+            <ProjectSwitcher projects={projects} selectedId={project.id} locale={locale} />
+          </div>
+        </div>
+        <div className="relative z-10 ms-auto flex items-center gap-1.5">
           {workspace.status === "ready" ? (
             <button
               type="button"
@@ -327,7 +331,7 @@ export function ChatConversation({
               aria-label={t(locale, "chatCheckUpdates")}
               title={t(locale, "chatCheckUpdates")}
             >
-              <RefreshCw size={15} className={checkingUpdates ? "animate-spin" : undefined} />
+              <RefreshCw size={14} className={checkingUpdates ? "animate-spin" : undefined} />
             </button>
           ) : null}
           <span className="hidden text-[11px] text-[var(--muted)] sm:block">
@@ -415,8 +419,8 @@ export function ChatConversation({
                   <Square size={13} />
                 </button>
               ) : (
-                <button type="submit" className="chat-ask-btn" disabled={!canAsk || !draft.trim()}>
-                  {t(locale, "chatSend")}
+                <button type="submit" className="chat-ask-btn" disabled={!canAsk || !draft.trim()} aria-label={t(locale, "chatSend")} title={t(locale, "chatSend")}>
+                  <ArrowUp size={15} strokeWidth={2.2} />
                 </button>
               )}
             </form>

@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS projects (
   recommendation_updated_at timestamptz,
   summary_status text NOT NULL DEFAULT 'pending',
   summary_model text,
+  summary_revision text,
+  summary_generated_by text,
   summary_sections jsonb,
   summary_generated_at timestamptz,
   summary_error text
@@ -47,6 +49,8 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS recommendation_updated_at timestam
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS github_created_at timestamptz;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS github_updated_at timestamptz;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS metadata_checked_at timestamptz;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_revision text;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_generated_by text;
 UPDATE projects SET sources = ARRAY[source] WHERE cardinality(sources) = 0;
 CREATE INDEX IF NOT EXISTS projects_recommendation_idx
   ON projects (recommendation_score DESC, discovered_at DESC);
@@ -131,15 +135,46 @@ CREATE TABLE IF NOT EXISTS feedback (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS owner_feedback (
+  owner_key text NOT NULL,
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  value text NOT NULL CHECK (value IN ('like', 'dislike')),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_key, project_id)
+);
+INSERT INTO owner_feedback (owner_key, project_id, value, updated_at)
+SELECT 'owner', project_id, value, updated_at FROM feedback
+ON CONFLICT (owner_key, project_id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS saved_projects (
+  owner_key text NOT NULL DEFAULT 'owner',
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_key, project_id)
+);
+CREATE INDEX IF NOT EXISTS saved_projects_owner_idx ON saved_projects (owner_key, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key text PRIMARY KEY,
   value jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS owner_settings (
+  owner_key text NOT NULL,
+  key text NOT NULL,
+  value jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_key, key)
+);
+INSERT INTO owner_settings (owner_key, key, value, updated_at)
+SELECT 'owner', key, value, updated_at FROM app_settings
+ON CONFLICT (owner_key, key) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS llm_calls (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id uuid REFERENCES projects(id) ON DELETE SET NULL,
+  owner_key text,
   purpose text NOT NULL,
   model text NOT NULL,
   status text NOT NULL,
@@ -249,6 +284,38 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS language text;
 ALTER TABLE chat_threads ADD COLUMN IF NOT EXISTS workspace_revision text;
+ALTER TABLE llm_calls ADD COLUMN IF NOT EXISTS owner_key text;
+
+CREATE TABLE IF NOT EXISTS summary_versions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  revision text NOT NULL,
+  model text NOT NULL,
+  generated_by text,
+  source text NOT NULL DEFAULT 'discovery',
+  sections jsonb NOT NULL,
+  generated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS summary_versions_project_idx ON summary_versions (project_id, generated_at DESC);
+DELETE FROM summary_versions a
+USING summary_versions b
+WHERE a.id > b.id
+  AND a.project_id = b.project_id
+  AND a.revision = b.revision
+  AND a.model = b.model
+  AND a.generated_at = b.generated_at;
+CREATE UNIQUE INDEX IF NOT EXISTS summary_versions_unique_idx
+  ON summary_versions (project_id, revision, model, generated_at);
+INSERT INTO summary_versions (project_id, revision, model, generated_by, source, sections, generated_at)
+SELECT p.id, COALESCE(p.pushed_at::text, 'legacy'), COALESCE(p.summary_model, 'unknown'), NULL, 'legacy', p.summary_sections, p.summary_generated_at
+FROM projects p
+WHERE p.summary_sections IS NOT NULL AND p.summary_generated_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM summary_versions v WHERE v.project_id = p.id)
+ON CONFLICT DO NOTHING;
+
+CREATE UNIQUE INDEX IF NOT EXISTS processing_tasks_active_summary_idx
+  ON processing_tasks (project_id)
+  WHERE task_type = 'summary' AND status IN ('pending', 'running');
 
 CREATE INDEX IF NOT EXISTS chat_messages_thread_idx
   ON chat_messages (thread_id, sequence);

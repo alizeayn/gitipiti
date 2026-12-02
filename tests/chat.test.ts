@@ -34,8 +34,10 @@ const project: Project = {
   summaryModel: "mimo-v2.6-flash",
   summarySections: null,
   summaryGeneratedAt: null,
+  summaryOutdated: false,
   summaryError: null,
   feedback: null,
+  saved: false,
 };
 
 describe("chat helpers", () => {

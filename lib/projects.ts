@@ -1,6 +1,9 @@
 import { query } from "./db";
 import type { Project } from "./types";
 import { decorateProjects } from "./recommendation-store";
+import { isSummaryOutdated } from "./summary-meta";
+
+export const OWNER_KEY = process.env.OWNER_KEY || "owner";
 
 type ProjectRow = {
   id: string;
@@ -36,6 +39,7 @@ type ProjectRow = {
   summary_generated_at: Date | string | null;
   summary_error: string | null;
   feedback: "like" | "dislike" | null;
+  saved: boolean;
 };
 
 function iso(value: Date | string | null): string | null {
@@ -98,8 +102,14 @@ export function toProject(row: ProjectRow): Project {
     summaryModel: row.summary_model,
     summarySections: row.summary_sections,
     summaryGeneratedAt: iso(row.summary_generated_at),
+    summaryOutdated: isSummaryOutdated({
+      hasSummary: Boolean(row.summary_sections),
+      generatedAt: row.summary_generated_at,
+      pushedAt: row.pushed_at,
+    }),
     summaryError: row.summary_error,
     feedback: row.feedback,
+    saved: Boolean(row.saved),
   };
 }
 
@@ -115,12 +125,13 @@ export async function listProjects(options: { limit?: number; sort?: ProjectSort
           ? "p.discovered_at DESC"
           : "p.recommendation_score DESC, p.discovered_at DESC, p.trend_rank ASC NULLS LAST";
   const result = await query<ProjectRow>(
-    `SELECT p.*, f.value AS feedback
+    `SELECT p.*, f.value AS feedback,
+            EXISTS (SELECT 1 FROM saved_projects s WHERE s.project_id = p.id AND s.owner_key = $2) AS saved
      FROM projects p
-     LEFT JOIN feedback f ON f.project_id = p.id
+     LEFT JOIN owner_feedback f ON f.project_id = p.id AND f.owner_key = $2
      ORDER BY ${order}
      LIMIT $1`,
-    [limit],
+    [limit, OWNER_KEY],
   );
   const projects = decorateProjects(result.rows.map(toProject));
   return sortProjects(projects, sort);
@@ -128,12 +139,13 @@ export async function listProjects(options: { limit?: number; sort?: ProjectSort
 
 export async function getProjectByFullName(fullName: string): Promise<Project | null> {
   const result = await query<ProjectRow>(
-    `SELECT p.*, f.value AS feedback
+    `SELECT p.*, f.value AS feedback,
+            EXISTS (SELECT 1 FROM saved_projects s WHERE s.project_id = p.id AND s.owner_key = $2) AS saved
      FROM projects p
-     LEFT JOIN feedback f ON f.project_id = p.id
+     LEFT JOIN owner_feedback f ON f.project_id = p.id AND f.owner_key = $2
      WHERE lower(p.full_name) = lower($1)
      LIMIT 1`,
-    [fullName],
+    [fullName, OWNER_KEY],
   );
   const row = result.rows[0];
   return row ? toProject(row) : null;
@@ -142,14 +154,43 @@ export async function getProjectByFullName(fullName: string): Promise<Project | 
 export async function getProject(id: string): Promise<Project | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const result = await query<ProjectRow>(
-    `SELECT p.*, f.value AS feedback
+    `SELECT p.*, f.value AS feedback,
+            EXISTS (SELECT 1 FROM saved_projects s WHERE s.project_id = p.id AND s.owner_key = $2) AS saved
      FROM projects p
-     LEFT JOIN feedback f ON f.project_id = p.id
+     LEFT JOIN owner_feedback f ON f.project_id = p.id AND f.owner_key = $2
      WHERE p.id = $1`,
-    [id],
+    [id, OWNER_KEY],
   );
   const row = result.rows[0];
   return row ? toProject(row) : null;
+}
+
+export async function listSavedProjects(): Promise<Project[]> {
+  const result = await query<ProjectRow>(
+    `SELECT p.*, f.value AS feedback, true AS saved
+     FROM saved_projects s
+     JOIN projects p ON p.id = s.project_id
+     LEFT JOIN owner_feedback f ON f.project_id = p.id AND f.owner_key = $1
+     WHERE s.owner_key = $1
+     ORDER BY s.created_at DESC
+     LIMIT 500`,
+    [OWNER_KEY],
+  );
+  return result.rows.map(toProject);
+}
+
+export async function setProjectSaved(projectId: string, saved: boolean): Promise<boolean> {
+  if (saved) {
+    await query(
+      `INSERT INTO saved_projects (owner_key, project_id)
+       VALUES ($1, $2)
+       ON CONFLICT (owner_key, project_id) DO NOTHING`,
+      [OWNER_KEY, projectId],
+    );
+  } else {
+    await query("DELETE FROM saved_projects WHERE owner_key = $1 AND project_id = $2", [OWNER_KEY, projectId]);
+  }
+  return saved;
 }
 
 export async function getProcessingCounts(): Promise<Record<string, number>> {

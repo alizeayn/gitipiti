@@ -2,6 +2,7 @@ import { query } from "./db";
 import { decryptSecret, encryptSecret, maskSecret, type EncryptedSecret } from "./crypto";
 import type { LlmSettingsView } from "./types";
 import { DEFAULT_MODEL, SUMMARY_MODELS } from "./models";
+import { currentOwnerKey } from "./owner";
 
 
 type StoredLlmConfig = {
@@ -26,19 +27,26 @@ export class LlmSettingsError extends Error {
   }
 }
 
-async function getRawConfig(): Promise<StoredLlmConfig | null> {
+async function getRawConfig(ownerKey = currentOwnerKey()): Promise<StoredLlmConfig | null> {
   const result = await query<{ value: StoredLlmConfig }>(
-    "SELECT value FROM app_settings WHERE key = 'llm_config'",
+    "SELECT value FROM owner_settings WHERE owner_key = $1 AND key = 'llm_config'",
+    [ownerKey],
   );
-  return result.rows[0]?.value ?? null;
+  if (result.rows[0]) return result.rows[0].value;
+  // One-time compatibility fallback for installations that predate owner_settings.
+  if (ownerKey === "owner") {
+    const legacy = await query<{ value: StoredLlmConfig }>("SELECT value FROM app_settings WHERE key = 'llm_config'");
+    return legacy.rows[0]?.value ?? null;
+  }
+  return null;
 }
 
-async function saveRawConfig(config: StoredLlmConfig): Promise<void> {
+async function saveRawConfig(config: StoredLlmConfig, ownerKey = currentOwnerKey()): Promise<void> {
   await query(
-    `INSERT INTO app_settings (key, value, updated_at)
-     VALUES ('llm_config', $1::jsonb, now())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-    [JSON.stringify(config)],
+    `INSERT INTO owner_settings (owner_key, key, value, updated_at)
+     VALUES ($1, 'llm_config', $2::jsonb, now())
+     ON CONFLICT (owner_key, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [ownerKey, JSON.stringify(config)],
   );
 }
 
@@ -60,8 +68,8 @@ function effectiveConfig(config: StoredLlmConfig | null): StoredLlmConfig {
   };
 }
 
-export async function getLlmSettingsView(): Promise<LlmSettingsView> {
-  const config = effectiveConfig(await getRawConfig());
+export async function getLlmSettingsView(ownerKey = currentOwnerKey()): Promise<LlmSettingsView> {
+  const config = effectiveConfig(await getRawConfig(ownerKey));
   const envKey = process.env.OPENCODE_API_KEY || "";
   const keySource = config.apiKey ? "database" : envKey ? "environment" : "missing";
   return {
@@ -76,8 +84,8 @@ export async function getLlmSettingsView(): Promise<LlmSettingsView> {
   };
 }
 
-export async function getActiveApiKey(): Promise<string> {
-  const config = await getRawConfig();
+export async function getActiveApiKey(ownerKey = currentOwnerKey()): Promise<string> {
+  const config = await getRawConfig(ownerKey);
   if (config?.apiKey) return decryptSecret(config.apiKey);
   const envKey = process.env.OPENCODE_API_KEY;
   if (!envKey) throw new LlmSettingsError("missing_key", "No OpenCode Go API key is configured");
@@ -86,8 +94,9 @@ export async function getActiveApiKey(): Promise<string> {
 
 export async function getModelForPurpose(
   purpose: "discovery" | "summary" | "agent",
+  ownerKey = currentOwnerKey(),
 ): Promise<string> {
-  const config = effectiveConfig(await getRawConfig());
+  const config = effectiveConfig(await getRawConfig(ownerKey));
   if (purpose === "discovery") return config.discoveryModel;
   if (purpose === "agent") return config.agentModel;
   return config.model;
@@ -128,14 +137,15 @@ export async function validateOpenCodeKey(key: string): Promise<void> {
 export async function setProviderStatus(
   status: "healthy" | "degraded" | "blocked",
   message: string | null,
+  ownerKey = currentOwnerKey(),
 ): Promise<void> {
-  const raw = await getRawConfig();
+  const raw = await getRawConfig(ownerKey);
   const config = effectiveConfig(raw);
   config.providerStatus = status;
   config.providerMessage = message;
   config.updatedAt = new Date().toISOString();
   if (status === "healthy") config.lastValidatedAt = config.updatedAt;
-  await saveRawConfig(config);
+  await saveRawConfig(config, ownerKey);
 }
 
 export async function resetBlockedWork(): Promise<void> {
@@ -156,8 +166,8 @@ export async function saveLlmSettings(input: {
   model?: string;
   discoveryModel?: string;
   agentModel?: string;
-}): Promise<LlmSettingsView> {
-  const raw = await getRawConfig();
+}, ownerKey = currentOwnerKey()): Promise<LlmSettingsView> {
+  const raw = await getRawConfig(ownerKey);
   const config = effectiveConfig(raw);
 
   if (input.apiKey !== undefined && input.apiKey.trim()) {
@@ -185,14 +195,14 @@ export async function saveLlmSettings(input: {
   if (!config.discoveryModel) config.discoveryModel = config.model;
   if (!config.agentModel) config.agentModel = config.model;
   config.updatedAt = new Date().toISOString();
-  await saveRawConfig(config);
-  return getLlmSettingsView();
+  await saveRawConfig(config, ownerKey);
+  return getLlmSettingsView(ownerKey);
 }
 
-export async function testActiveKey(): Promise<LlmSettingsView> {
-  const key = await getActiveApiKey();
+export async function testActiveKey(ownerKey = currentOwnerKey()): Promise<LlmSettingsView> {
+  const key = await getActiveApiKey(ownerKey);
   await validateOpenCodeKey(key);
-  await setProviderStatus("healthy", null);
+  await setProviderStatus("healthy", null, ownerKey);
   await resetBlockedWork();
-  return getLlmSettingsView();
+  return getLlmSettingsView(ownerKey);
 }

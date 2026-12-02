@@ -198,6 +198,12 @@ only the viewport.
 - On desktop the conversation gains a prepared-repository sidebar; mobile keeps
   the compact project switcher and hides the sidebar.
 - The empty conversation offers three starter prompts rather than a blank pane.
+- The mobile navigation is a floating glass dock with four icons (Discover,
+  Saved, Chat, Settings), no text labels, a subtle active tint, and safe-area
+  insets. It intentionally does not stretch across the full viewport.
+- The installed PWA uses standalone/fullscreen display, safe-area padding, a
+  black-translucent iOS status bar, and `viewport-fit=cover`; the document must
+  not scroll horizontally at 320–430 px.
 - Live region announcements for streaming chat, but do not announce every token.
 - Reduced motion; no autoplay.
 - RTL screen-reader behavior tested on iOS/Android.

@@ -35,8 +35,10 @@ function project(id: string, overrides: Partial<Project> = {}): Project {
     summaryModel: null,
     summarySections: null,
     summaryGeneratedAt: null,
+    summaryOutdated: false,
     summaryError: null,
     feedback: null,
+    saved: false,
     ...overrides,
   };
 }

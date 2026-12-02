@@ -1,17 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  CheckCircle2,
-  Clock3,
   Compass,
-  Layers3,
   Loader2,
   Plus,
   RefreshCw,
   Search,
   Settings2,
-  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import type { DiscoveryRunView, Locale, Project } from "@/lib/types";
@@ -20,6 +16,8 @@ import { formatNumber } from "@/lib/utils";
 import { buildInterestProfile } from "@/lib/recommendations";
 import { ProjectCard } from "@/components/project-card";
 import { AddRepositoryDialog } from "@/components/add-repository-dialog";
+import { TasteMenu } from "@/components/taste-menu";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type ViewFilter = "recent" | "for-you" | "newest" | "manual";
@@ -48,6 +46,7 @@ export function Dashboard({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const runActive = discovering || Boolean(run && ["queued", "running"].includes(run.status));
   const hasProcessing = projects.some((project) => ["queued", "processing", "partial"].includes(project.summaryStatus));
@@ -67,7 +66,7 @@ export function Dashboard({
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const filtered = projects.filter((project) => {
+    const result = projects.filter((project) => {
       if (view === "manual" && !project.isManual) return false;
       if (source !== "all" && !project.sources.includes(source) && project.source !== source) return false;
       if (language !== "all" && project.language !== language) return false;
@@ -78,10 +77,12 @@ export function Dashboard({
         project.topics.some((topic) => topic.toLowerCase().includes(needle))
       );
     });
-    if (view === "for-you") return filtered;
-    return [...filtered].sort((a, b) => {
+    if (view === "for-you") return result;
+    return [...result].sort((a, b) => {
       if (view === "newest") {
-        return new Date(b.githubCreatedAt ?? b.discoveredAt).getTime() - new Date(a.githubCreatedAt ?? a.discoveredAt).getTime();
+        const aTime = a.githubCreatedAt ? new Date(a.githubCreatedAt).getTime() : 0;
+        const bTime = b.githubCreatedAt ? new Date(b.githubCreatedAt).getTime() : 0;
+        return bTime - aTime || new Date(b.discoveredAt).getTime() - new Date(a.discoveredAt).getTime();
       }
       return new Date(b.pushedAt ?? b.githubUpdatedAt ?? b.discoveredAt).getTime() - new Date(a.pushedAt ?? a.githubUpdatedAt ?? a.discoveredAt).getTime();
     });
@@ -111,13 +112,10 @@ export function Dashboard({
           if (data.run && !["queued", "running"].includes(data.run.status)) {
             setDiscovering(false);
             if (data.run.status === "failed") setError(data.run.errors[0] ?? t(locale, "discoveryError"));
-            else if (data.run.trigger !== "repository") {
-              setNotice(null);
-            }
           }
         }
       } catch {
-        // The manual refresh action remains available.
+        // The explicit refresh action remains available.
       }
     }
     void poll();
@@ -127,6 +125,16 @@ export function Dashboard({
       window.clearInterval(timer);
     };
   }, [runActive, hasProcessing, locale]);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || visible >= filtered.length) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setVisible((current) => Math.min(current + PAGE_SIZE, filtered.length));
+    }, { rootMargin: "280px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [filtered.length, visible]);
 
   async function refreshFeed() {
     setRefreshing(true);
@@ -155,14 +163,13 @@ export function Dashboard({
     setNotice(null);
     try {
       const response = await fetch("/api/discovery", { method: "POST" });
-      const data = (await response.json().catch(() => ({}))) as { status?: string; candidateLimit?: number; retryAfter?: number; error?: { message?: string } };
+      const data = (await response.json().catch(() => ({}))) as { status?: string; retryAfter?: number; error?: { message?: string } };
       if (!response.ok) throw new Error(data.error?.message ?? t(locale, "discoveryError"));
       if (data.status === "cooldown") {
         setDiscovering(false);
         setNotice(`${t(locale, "discoveryCooldown")}${data.retryAfter ? ` (${data.retryAfter}s)` : ""}`);
         return;
       }
-      setNotice(null);
       await refreshFeed();
     } catch (discoveryError) {
       setDiscovering(false);
@@ -178,88 +185,57 @@ export function Dashboard({
     void refreshFeed();
   }
 
+  const viewLabel = view === "for-you" ? t(locale, "forYou") : view === "recent" ? t(locale, "recent") : view === "newest" ? t(locale, "newest") : t(locale, "manual");
+
   return (
-    <div className="container-page discover-page py-6 md:py-9">
-      <section className="discover-hero fade-in">
-        <div className="discover-hero-copy">
-          <p className="eyebrow">{t(locale, "discoverEyebrow")}</p>
-          <h1 className="discover-title">{t(locale, "discoverTitle")}</h1>
-          <p className="discover-subtitle">{t(locale, "discoverSubtitle")}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            <button type="button" className="btn btn-primary" onClick={runDiscovery} disabled={runActive}>
-              {runActive ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-              {runActive ? t(locale, "discovering") : t(locale, "runDiscovery")}
-            </button>
-            <button type="button" className="btn" onClick={() => setAddOpen(true)}>
-              <Plus size={16} />
-              {t(locale, "addRepository")}
-            </button>
-          </div>
+    <div className="container-page discover-page">
+      <div className="discover-top">
+        <div className="discover-heading">
+          <h1>{t(locale, "today")}</h1>
+          <p className="hidden sm:block">{t(locale, "discoverSubtitle")}</p>
         </div>
+        <div className="discover-actions">
+          <Button variant="secondary" size="sm" onClick={() => setAddOpen(true)} aria-label={t(locale, "addRepository")}>
+            <Plus size={14} />
+            <span className="hidden sm:inline">{t(locale, "addRepository")}</span>
+          </Button>
+          <Button variant="primary" size="sm" onClick={runDiscovery} disabled={runActive}>
+            {runActive ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+            {runActive ? t(locale, "discovering") : t(locale, "discoverAction")}
+          </Button>
+        </div>
+      </div>
 
-        <aside className="taste-card">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
-            <Compass size={15} />
-            {t(locale, "tasteTitle")}
-          </div>
-          <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{t(locale, "tasteSubtitle")}</p>
-          {profile.feedbackCount ? (
-            <>
-              <p className="mt-3 text-xs text-[var(--muted)]">
-                {t(locale, "tasteLearning")} {formatNumber(profile.likedCount, locale)} {t(locale, "like")} · {formatNumber(profile.dislikedCount, locale)} {t(locale, "dislike")}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {profile.topSignals.slice(0, 5).map((signal) => (
-                  <span key={signal.key} className="chip" dir="auto">{signal.label}</span>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p className="mt-3 text-xs leading-5 text-[var(--text)]">{t(locale, "tasteEmpty")}</p>
-          )}
-          <p className="mt-3 border-t border-[var(--border)] pt-3 text-[11px] leading-5 text-[var(--muted)]">
-            {t(locale, "tasteExploration")}
-          </p>
-        </aside>
-      </section>
+      <div className="discover-meta">
+        <span className="meta-stat"><strong>{formatNumber(counts.total, locale)}</strong>{t(locale, "resultCount")}</span>
+        <span className="meta-separator" />
+        <span className="meta-stat"><strong>{formatNumber(counts.ready, locale)}</strong>{t(locale, "summaryReadyShort")}</span>
+        <span className="meta-separator" />
+        <span className="meta-stat"><strong>{formatNumber(counts.working, locale)}</strong>{t(locale, "inPipeline")}</span>
+        <span className="meta-separator" />
+        <span className="meta-stat"><strong>{formatNumber(counts.manual, locale)}</strong>{t(locale, "manual")}</span>
+      </div>
 
-      <section className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat icon={<Layers3 size={15} />} label={t(locale, "totalProjects")} value={counts.total} locale={locale} />
-        <Stat icon={<CheckCircle2 size={15} />} label={t(locale, "summaryReadyShort")} value={counts.ready} tone="success" locale={locale} />
-        <Stat icon={<Clock3 size={15} />} label={t(locale, "inPipeline")} value={counts.working} tone="accent" locale={locale} />
-        <Stat icon={<Compass size={15} />} label={t(locale, "manual")} value={counts.manual} locale={locale} />
-      </section>
-
-      <DiscoveryStatus run={run} active={runActive} locale={locale} onRefresh={runDiscovery} />
-
-      {notice ? <div className="notice notice-success mt-4">{notice}</div> : null}
-      {error ? <div className="notice notice-warning mt-4">{error}</div> : null}
-
-      <section className="discover-toolbar mt-6">
-        <div className="relative min-w-0 flex-1">
-          <Search size={15} className="pointer-events-none absolute inset-y-0 start-3.5 my-auto text-[var(--muted)]" />
+      <div className="discover-toolbar">
+        <div className="search-wrap relative">
+          <Search size={14} strokeWidth={1.8} className="pointer-events-none absolute inset-y-0 start-3 my-auto text-[var(--muted)]" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className="input ps-10"
-            style={{ paddingInlineStart: "2.75rem" }}
+            className="input"
+            style={{ paddingInlineStart: "2.4rem" }}
             placeholder={t(locale, "searchPlaceholder")}
             aria-label={t(locale, "searchPlaceholder")}
           />
         </div>
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
+        <div className="segments">
           {(["recent", "for-you", "newest", "manual"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={cn("segment", view === value && "segment-active")}
-              onClick={() => setView(value)}
-            >
+            <button key={value} type="button" className={cn("segment", view === value && "segment-active")} onClick={() => setView(value)}>
               {value === "for-you" ? t(locale, "forYou") : value === "recent" ? t(locale, "recent") : value === "newest" ? t(locale, "newest") : t(locale, "manual")}
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="filters">
           <select className="select discover-select" value={source} onChange={(event) => setSource(event.target.value as SourceFilter)} aria-label={t(locale, "source")}>
             <option value="all">{t(locale, "all")}</option>
             <option value="trending">{t(locale, "trendingSource")}</option>
@@ -271,40 +247,45 @@ export function Dashboard({
             <option value="all">{t(locale, "all")}</option>
             {languages.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
-          <button type="button" className="icon-btn border border-[var(--border)] bg-[var(--surface)]" onClick={refreshFeed} aria-label={t(locale, "refreshFeed")} title={t(locale, "refreshFeed")}>
-            <RefreshCw size={15} className={refreshing ? "animate-spin" : undefined} />
+          <TasteMenu profile={profile} locale={locale} />
+          <button type="button" className="icon-btn shrink-0" onClick={refreshFeed} aria-label={t(locale, "refreshFeed")} title={t(locale, "refreshFeed")}>
+            <RefreshCw size={14} className={refreshing ? "animate-spin" : undefined} />
           </button>
         </div>
-      </section>
+      </div>
+
+      <DiscoveryStatus run={run} active={runActive} locale={locale} onRefresh={runDiscovery} />
+      {notice ? <div className="notice notice-success">{notice}</div> : null}
+      {error ? <div className="notice notice-warning">{error}</div> : null}
 
       <div className="mt-4 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">{view === "for-you" ? t(locale, "forYou") : view === "recent" ? t(locale, "recent") : view === "newest" ? t(locale, "newest") : t(locale, "manual")}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">{viewLabel}</h2>
         <span className="text-[11px] text-[var(--muted)]">{formatNumber(filtered.length, locale)} {t(locale, "resultCount")}</span>
       </div>
 
       {filtered.length ? (
         <>
-          <section className="grid-cards mt-3">
-            {filtered.slice(0, visible).map((project) => <ProjectCard key={project.id} project={project} locale={locale} onFeedbackChanged={refreshFeed} />)}
+          <section className="repo-grid">
+            {filtered.slice(0, visible).map((project) => <ProjectCard key={project.id} project={project} locale={locale} onFeedbackChanged={refreshFeed} showReason={view === "for-you"} />)}
           </section>
+          <div ref={sentinelRef} className="h-6" aria-hidden="true" />
           {visible < filtered.length ? (
-            <div className="mt-6 flex justify-center">
-              <button type="button" className="btn" onClick={() => setVisible((current) => current + PAGE_SIZE)}>
+            <div className="mt-2 flex justify-center">
+              <Button variant="ghost" size="sm" onClick={() => setVisible((current) => current + PAGE_SIZE)}>
                 {t(locale, "loadMore")}
-                <span className="mono text-[var(--muted)]">{formatNumber(filtered.length - visible, locale)}</span>
-              </button>
+              </Button>
             </div>
           ) : null}
-          <p className="mt-6 text-center text-[11px] text-[var(--muted)]">{t(locale, "personalizationNote")}</p>
+          <p className="mt-4 text-center text-[10px] text-[var(--muted)]">{t(locale, "personalizationNote")}</p>
         </>
       ) : (
-        <section className="surface mt-5 p-8 text-center">
-          <Compass size={24} className="mx-auto text-[var(--accent)]" />
-          <h2 className="mt-3 text-base font-semibold">{query || source !== "all" || language !== "all" ? t(locale, "noFilterResults") : t(locale, "noProjects")}</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">{query || source !== "all" || language !== "all" ? t(locale, "noFilterHint") : t(locale, "noProjectsHint")}</p>
-          <div className="mt-4 flex justify-center gap-2">
-            <button type="button" className="btn" onClick={() => setAddOpen(true)}><Plus size={15} />{t(locale, "addRepository")}</button>
-            <button type="button" className="btn btn-primary" onClick={runDiscovery} disabled={runActive}><Sparkles size={15} />{t(locale, "runDiscovery")}</button>
+        <section className="surface mt-4 p-6 text-center">
+          <Compass size={19} strokeWidth={1.7} className="mx-auto text-[var(--muted)]" />
+          <h2 className="mt-2 text-sm font-semibold">{query || source !== "all" || language !== "all" ? t(locale, "noFilterResults") : t(locale, "noProjects")}</h2>
+          <p className="mx-auto mt-1 max-w-md text-xs text-[var(--muted)]">{query || source !== "all" || language !== "all" ? t(locale, "noFilterHint") : t(locale, "noProjectsHint")}</p>
+          <div className="mt-3 flex justify-center gap-2">
+            <Button size="sm" onClick={() => setAddOpen(true)}><Plus size={13} />{t(locale, "addRepository")}</Button>
+            <Button size="sm" variant="primary" onClick={runDiscovery} disabled={runActive}><RefreshCw size={13} />{t(locale, "discoverAction")}</Button>
           </div>
         </section>
       )}
@@ -314,59 +295,22 @@ export function Dashboard({
   );
 }
 
-function DiscoveryStatus({
-  run,
-  active,
-  locale,
-  onRefresh,
-}: {
-  run: DiscoveryRunView | null;
-  active: boolean;
-  locale: Locale;
-  onRefresh: () => void;
-}) {
-  if (!run && !active) return null;
+function DiscoveryStatus({ run, active, locale, onRefresh }: { run: DiscoveryRunView | null; active: boolean; locale: Locale; onRefresh: () => void }) {
+  if (!active && (!run || run.status === "succeeded")) return null;
   const failed = run?.status === "failed";
-  const title = active ? t(locale, "discoveryRunning") : run?.trigger === "repository" ? t(locale, "manualQueuedNotice") : t(locale, "discoveryLast");
+  const title = active ? t(locale, "discoveryRunning") : failed ? t(locale, "discoveryError") : run?.trigger === "repository" ? t(locale, "manualQueuedNotice") : t(locale, "discoveryLast");
   return (
-    <section className={cn("discovery-strip mt-4", failed && "discovery-strip-warning")}>
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className={cn("discovery-orb", active && "discovery-orb-active")}>
-          {active ? <Loader2 size={15} className="animate-spin" /> : failed ? <Settings2 size={15} /> : <TrendingUp size={15} />}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-xs font-semibold">{title}</p>
-          <p className="truncate text-[11px] text-[var(--muted)]">
-            {run ? `${formatNumber(run.limitCount, locale)} ${t(locale, "discoveryLimit")} · ${formatNumber(run.added, locale)} ${t(locale, "discoveryAdded")}${run.refreshed ? ` · ${formatNumber(run.refreshed, locale)} ${t(locale, "discoveryRefreshed")}` : ""} · ${formatNumber(run.queued, locale)} ${t(locale, "discoveryQueuedCount")}${run.deferred ? ` · ${formatNumber(run.deferred, locale)} ${t(locale, "discoveryDeferred")}` : ""}` : t(locale, "discoveryNoRun")}
-          </p>
-        </div>
+    <section className={cn("discovery-strip flex items-center gap-2", failed && "text-[var(--danger)]")}>
+      <span className={cn("discovery-orb", active && "discovery-orb-active")}>
+        {active ? <Loader2 size={13} className="animate-spin" /> : failed ? <Settings2 size={13} /> : <TrendingUp size={13} />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[11px] font-semibold text-[var(--text)]">{title}</p>
+        <p className="truncate text-[10px] text-[var(--muted)]">
+          {run ? `${formatNumber(run.limitCount, locale)} ${t(locale, "discoveryLimit")} · ${formatNumber(run.added, locale)} ${t(locale, "discoveryAdded")} · ${formatNumber(run.queued, locale)} ${t(locale, "discoveryQueuedCount")}` : t(locale, "discoveryNoRun")}
+        </p>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {run?.sources?.length ? <span className="hidden text-[10px] text-[var(--muted)] sm:inline">{run.sources.length} {t(locale, "discoverySources")}</span> : null}
-        {!active ? <button type="button" className="btn btn-ghost min-h-8 px-2 text-[11px]" onClick={onRefresh}><RefreshCw size={12} />{t(locale, "runDiscovery")}</button> : null}
-      </div>
+      {!active && !failed ? <button type="button" className="btn btn-ghost btn-sm" onClick={onRefresh}>{t(locale, "refreshFeed")}</button> : null}
     </section>
-  );
-}
-
-function Stat({
-  icon,
-  label,
-  value,
-  tone = "default",
-  locale,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  tone?: "default" | "success" | "accent";
-  locale: Locale;
-}) {
-  const color = tone === "success" ? "var(--success)" : tone === "accent" ? "var(--accent)" : "var(--text)";
-  return (
-    <div className="stat-card">
-      <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">{icon}{label}</div>
-      <div className="mt-1 text-xl font-semibold" style={{ color }}>{formatNumber(value, locale)}</div>
-    </div>
   );
 }

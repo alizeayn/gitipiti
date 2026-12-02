@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-12-03
+
+### Changed
+
+- Reframed the visual system around GitHub-inspired neutral black/white surfaces with restrained blue focus states, compact controls, and consistent radii.
+- Replaced the marketing-style Discover hero with a compact productivity header, inline collection metrics, a taste popover, and repositories starting near the top of the page.
+- Redesigned repository cards as compact, text-first cards with no decorative avatar/status clutter.
+- Added compact icon-only mobile bottom navigation with a clear active indicator.
+- Replaced the plain language toggle with a compact globe menu designed for additional locales.
+- Redesigned the chat header as a compact centered repository switcher and simplified the composer to an icon-only send action.
+- Added reusable button/design primitives and a documented design-token layer.
+- Added mobile viewport safeguards and fixed horizontal overflow at 320–430 px.
+- Added owner-scoped Saved repositories with a floating four-item glass dock and
+  a dedicated `/saved` collection.
+- Added a shared repository/summary pool with summary version history and model
+  attribution, plus explicit owner-funded summary regeneration; repository
+  updates no longer automatically consume LLM tokens.
+- Added a standalone PWA manifest, maskable/apple icons, service worker,
+  viewport-fit/safe-area handling, and full-screen/standalone display behavior.
+
+### Fixed
+
+- Mobile Discover cards no longer force the viewport wider than the screen.
+- Relative update labels and New badges no longer cause hydration mismatches.
+- Toolbar layout on narrow screens no longer creates large blank areas or clipped search fields.
+- Repeated source/status/exploration badges were removed from every repository card.
+
 ## [0.5.0] — 2026-12-02
 
 ### Added

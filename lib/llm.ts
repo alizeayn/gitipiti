@@ -51,8 +51,9 @@ export async function openCodeChat(options: {
   json?: boolean;
   purpose: string;
   projectId?: string;
+  ownerKey?: string;
 }): Promise<string> {
-  const apiKey = await getActiveApiKey();
+  const apiKey = await getActiveApiKey(options.ownerKey);
   const started = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120_000);
@@ -80,9 +81,9 @@ export async function openCodeChat(options: {
     if (!response.ok) {
       const category = classify(response.status, bodyText);
       if (category === "auth_invalid" || category === "quota_exhausted") {
-        await setProviderStatus("blocked", `${category} (HTTP ${response.status})`);
+        await setProviderStatus("blocked", `${category} (HTTP ${response.status})`, options.ownerKey);
       } else if (category === "rate_limited" || category === "transient") {
-        await setProviderStatus("degraded", `${category} (HTTP ${response.status})`);
+        await setProviderStatus("degraded", `${category} (HTTP ${response.status})`, options.ownerKey);
       }
       await logCall(options, "failed", undefined, Date.now() - started, category);
       throw new LlmError(category, `Provider error HTTP ${response.status}`, response.status);
@@ -112,7 +113,7 @@ export async function openCodeChat(options: {
 }
 
 async function logCall(
-  options: { purpose: string; model: string; projectId?: string },
+  options: { purpose: string; model: string; projectId?: string; ownerKey?: string },
   status: "succeeded" | "failed",
   usage: { prompt_tokens?: number; completion_tokens?: number } | undefined,
   latencyMs: number,
@@ -121,10 +122,11 @@ async function logCall(
   try {
     await query(
       `INSERT INTO llm_calls
-        (project_id, purpose, model, status, input_tokens, output_tokens, latency_ms, error_category)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        (project_id, owner_key, purpose, model, status, input_tokens, output_tokens, latency_ms, error_category)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         options.projectId ?? null,
+        options.ownerKey ?? null,
         options.purpose,
         options.model,
         status,

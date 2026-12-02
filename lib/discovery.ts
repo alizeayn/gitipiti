@@ -14,6 +14,8 @@ import {
 } from "./github";
 import { parseGitHubRepositoryUrl } from "./github-url";
 import { refreshRecommendationScores } from "./recommendation-store";
+import { currentOwnerKey } from "./owner";
+import { needsInitialSummary } from "./summary-meta";
 import type { DiscoveryRunView } from "./types";
 
 type RunRow = {
@@ -44,7 +46,7 @@ type UpsertedRow = {
 };
 
 type SourceResult = { name: string; fetched: number; error?: string };
-type ManualPayload = { runId?: string; fullName?: string; url?: string };
+type ManualPayload = { runId?: string; fullName?: string; url?: string; ownerKey?: string };
 
 function iso(value: Date | string | null): string | null {
   if (!value) return null;
@@ -88,7 +90,7 @@ async function activeAutoRun(): Promise<{ id: string; status: string } | null> {
   return result.rows[0] ?? null;
 }
 
-export async function startDiscovery(trigger: "auto" | "manual" = "manual"): Promise<{ runId: string; status: string; candidateLimit: number; retryAfter?: number }> {
+export async function startDiscovery(trigger: "auto" | "manual" = "manual", ownerKey = currentOwnerKey()): Promise<{ runId: string; status: string; candidateLimit: number; retryAfter?: number }> {
   const config = discoveryConfig();
   const active = await activeAutoRun();
   if (active) return { runId: active.id, status: active.status, candidateLimit: config.candidateLimit };
@@ -124,7 +126,7 @@ export async function startDiscovery(trigger: "auto" | "manual" = "manual"): Pro
       `INSERT INTO processing_tasks (project_id, task_type, dedup_key, payload, priority, max_attempts)
        VALUES (NULL, 'discovery', $1, $2::jsonb, 500, 2)
        ON CONFLICT (dedup_key) DO NOTHING`,
-      [`discovery:${runId}`, JSON.stringify({ runId, trigger })],
+      [`discovery:${runId}`, JSON.stringify({ runId, trigger, ownerKey })],
     );
   } catch (error) {
     await query("UPDATE discovery_runs SET status = 'failed', finished_at = now(), errors = $2::jsonb WHERE id = $1", [runId, JSON.stringify([String(error)])]);
@@ -133,7 +135,7 @@ export async function startDiscovery(trigger: "auto" | "manual" = "manual"): Pro
   return { runId, status: "queued", candidateLimit: config.candidateLimit };
 }
 
-export async function startManualDiscovery(input: string): Promise<{ runId: string; status: string; fullName: string; existingProjectId: string | null }> {
+export async function startManualDiscovery(input: string, ownerKey = currentOwnerKey()): Promise<{ runId: string; status: string; fullName: string; existingProjectId: string | null }> {
   const parsed = parseGitHubRepositoryUrl(input);
   if (!parsed) throw new Error("Enter a valid GitHub repository URL");
   const duplicate = await query<{ run_id: string }>(
@@ -162,7 +164,7 @@ export async function startManualDiscovery(input: string): Promise<{ runId: stri
      VALUES (NULL, 'manual', $1, $2::jsonb, 600, 3)`,
     [
       `manual:${runId}`,
-      JSON.stringify({ runId, fullName: parsed.fullName, url: parsed.htmlUrl }),
+      JSON.stringify({ runId, fullName: parsed.fullName, url: parsed.htmlUrl, ownerKey }),
     ],
   );
   return { runId, status: "queued", fullName: parsed.fullName, existingProjectId: existing.rows[0]?.id ?? null };
@@ -257,10 +259,9 @@ export async function refreshProjectMetadata(metadata: RepoMetadata): Promise<Up
 }
 
 function needsSummary(row: UpsertedRow): boolean {
-  if (!row.summary_sections) return true;
-  if (!row.summary_generated_at) return true;
-  if (!row.pushed_at) return false;
-  return new Date(row.pushed_at).getTime() > new Date(row.summary_generated_at).getTime();
+  // An existing summary is a shared asset. Repository updates only mark it as
+  // stale in the UI; regeneration is an explicit, user-funded action.
+  return needsInitialSummary({ hasSummary: Boolean(row.summary_sections), generatedAt: row.summary_generated_at });
 }
 
 async function summaryBacklog(): Promise<number> {
@@ -270,19 +271,16 @@ async function summaryBacklog(): Promise<number> {
   return Number(result.rows[0]?.count ?? 0);
 }
 
-async function queueSummary(row: UpsertedRow, priority: number): Promise<boolean> {
+async function queueSummary(row: UpsertedRow, priority: number, ownerKey = currentOwnerKey()): Promise<boolean> {
   if (!needsSummary(row)) return false;
   const day = new Date().toISOString().slice(0, 10);
   const dedupKey = `summary:${row.id}:${iso(row.pushed_at) ?? "unknown"}:${day}`;
   const inserted = await query<{ id: string }>(
-    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority)
-     VALUES ($1, 'summary', $2, $3)
-     ON CONFLICT (dedup_key) DO UPDATE SET
-       status = 'pending', attempts = 0, lease_until = NULL, last_error = NULL,
-       finished_at = NULL, priority = GREATEST(processing_tasks.priority, EXCLUDED.priority)
-       WHERE processing_tasks.status = 'failed'
+    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority, payload)
+     VALUES ($1, 'summary', $2, $3, $4::jsonb)
+     ON CONFLICT DO NOTHING
      RETURNING id`,
-    [row.id, dedupKey, Math.round(priority)],
+    [row.id, dedupKey, Math.round(priority), JSON.stringify({ ownerKey, source: "discovery" })],
   );
   if (!inserted.rows[0]) return false;
   await query(
@@ -293,7 +291,7 @@ async function queueSummary(row: UpsertedRow, priority: number): Promise<boolean
   return true;
 }
 
-async function queueSummaries(rows: UpsertedRow[], config: DiscoveryConfig): Promise<{ queued: number; deferred: number }> {
+async function queueSummaries(rows: UpsertedRow[], config: DiscoveryConfig, ownerKey = currentOwnerKey()): Promise<{ queued: number; deferred: number }> {
   const pending = await summaryBacklog();
   let budget = Math.max(0, Math.min(config.summaryBudget, config.maxPendingSummaries - pending));
   let queued = 0;
@@ -310,7 +308,7 @@ async function queueSummaries(rows: UpsertedRow[], config: DiscoveryConfig): Pro
   for (const row of ordered) {
     if (budget <= 0) break;
     if (!needsSummary(row)) continue;
-    if (await queueSummary(row, scoreById.get(row.id) ?? 0)) {
+    if (await queueSummary(row, scoreById.get(row.id) ?? 0, ownerKey)) {
       queued += 1;
       budget -= 1;
     }
@@ -329,7 +327,7 @@ async function queueSummaries(rows: UpsertedRow[], config: DiscoveryConfig): Pro
     );
     for (const row of pending.rows) {
       if (budget <= 0) break;
-      if (await queueSummary(row, 0)) {
+      if (await queueSummary(row, 0, ownerKey)) {
         queued += 1;
         budget -= 1;
       }
@@ -459,7 +457,7 @@ async function refreshKnownMetadata(
   return rows.filter((row): row is UpsertedRow => Boolean(row));
 }
 
-export async function runDiscoveryTask(payload: { runId?: string }): Promise<void> {
+export async function runDiscoveryTask(payload: { runId?: string; ownerKey?: string }): Promise<void> {
   if (!payload.runId) throw new Error("Discovery task has no run id");
   const run = await getDiscoveryRun(payload.runId);
   if (!run) throw new Error("Discovery run not found");
@@ -507,7 +505,7 @@ export async function runDiscoveryTask(payload: { runId?: string }): Promise<voi
     );
     const allChangedRows = [...upserted, ...refreshedRows];
     await refreshRecommendationScores();
-    const { queued, deferred } = await queueSummaries(allChangedRows, config);
+    const { queued, deferred } = await queueSummaries(allChangedRows, config, payload.ownerKey ?? currentOwnerKey());
     const status: DiscoveryRunView["status"] = errors.length ? (upserted.length ? "partial" : "failed") : "succeeded";
     await query(
       `UPDATE discovery_runs
@@ -559,7 +557,7 @@ export async function runManualDiscoveryTask(payload: ManualPayload): Promise<vo
       [payload.runId, project.id, isNew],
     );
     await refreshRecommendationScores();
-    const queued = await queueSummary(project, 100);
+    const queued = await queueSummary(project, 100, payload.ownerKey ?? currentOwnerKey());
     await query(
       `UPDATE discovery_runs
        SET status = 'succeeded', fetched = 1, upserted = 1, added = $2, queued = $3,
@@ -576,15 +574,20 @@ export async function runManualDiscoveryTask(payload: ManualPayload): Promise<vo
   }
 }
 
-export async function requeueSummary(projectId: string): Promise<boolean> {
+export async function requeueSummary(projectId: string, ownerKey = currentOwnerKey()): Promise<boolean> {
   const result = await query<{ id: string }>("SELECT id FROM projects WHERE id = $1", [projectId]);
   if (!result.rows[0]) return false;
+  const active = await query(
+    "SELECT id FROM processing_tasks WHERE project_id = $1 AND task_type = 'summary' AND status IN ('pending', 'running') LIMIT 1",
+    [projectId],
+  );
+  if (active.rows[0]) return true; // Already funded and in flight; do not duplicate.
   const dedupKey = `summary:${projectId}:manual:${Date.now()}`;
   await query(
-    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority)
-     VALUES ($1, 'summary', $2, 80)
-     ON CONFLICT (dedup_key) DO NOTHING`,
-    [projectId, dedupKey],
+    `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority, payload)
+     VALUES ($1, 'summary', $2, 80, $3::jsonb)
+     ON CONFLICT DO NOTHING`,
+    [projectId, dedupKey, JSON.stringify({ ownerKey, force: true, source: "manual" })],
   );
   await query(
     `UPDATE projects SET summary_status = 'queued', summary_error = NULL WHERE id = $1`,

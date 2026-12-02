@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { startManualDiscovery } from "@/lib/discovery";
+import { currentOwnerKey } from "@/lib/owner";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: { code: "invalid_url", message: "Enter a GitHub repository URL." } }, { status: 400 });
   }
   try {
-    const result = await startManualDiscovery(body.url);
+    const result = await startManualDiscovery(body.url, currentOwnerKey());
     return NextResponse.json(result, { status: 202 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not add repository";
