@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 6 demo — UI redesign, saved collections, PWA, and shared pool |
+| Status | Stage 6 demo — UI redesign, saved collections, PWA, and shared pool; released |
 | Last updated | 2026-12-03 |
 | Target architecture | [`spec.md`](../../spec.md), [ADRs](decisions/) |
 | Setup | [`docs/development/setup.md`](../development/setup.md) |
@@ -74,7 +74,7 @@
 | Discovery smoke | Async run and invalid manual URL pass locally |
 | Deployed discovery | 120 candidates, 104 new, 20 queued, 95 deferred in 33 s |
 | Deployed smoke | Health/auth/summary/feedback/settings pass at v0.5.0 |
-| Release | v0.6.0 release workflow pending final commit/tag |
+| Release | v0.6.0 tag, CI and Release workflow succeeded |
 | Deployed chat | Passed at v0.5.0 (workspace ready, streamed answer, persistence) |
 | GitHub rate limit | Core limit 5,000 exhausted during the large metadata backfill/discovery burst; added a rate guard, lower backfill defaults, and explicit retry/backoff behavior |
 | Mobile layout | Discover/Saved/Project/Chat/Settings: no document overflow at 320, 360, 390, 430 px |
@@ -86,7 +86,7 @@
 | Owner scoping | `owner_settings`, `owner_feedback`, `saved_projects` populated; new LLM calls carry `owner_key`; global app settings/feedback migrated |
 | Discovery freshness | Recent API ordering verified; 598 projects, 583 with GitHub creation metadata; final 120-candidate run 33s |
 | Server coexistence | Dedicated Compose project, no 80/443 bind, resource limits preserved |
-| Disk | 2.3 GB free after v0.6.0 images and cache prune |
+| Disk | 1.8 GB free after v0.6.0 images and cache prune |
 
 ---
 
