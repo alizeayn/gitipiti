@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 5 demo — implemented subset and deployed |
+| Status | Stage 5 demo — implemented subset, deployed, and released |
 | Last updated | 2026-12-02 |
 | Target architecture | [`spec.md`](../../spec.md), [ADRs](decisions/) |
 | Setup | [`docs/development/setup.md`](../development/setup.md) |
@@ -70,6 +70,7 @@
 | Discovery smoke | Async run and invalid manual URL pass locally |
 | Deployed discovery | 120 candidates, 104 new, 20 queued, 95 deferred in 33 s |
 | Deployed smoke | Health/auth/summary/feedback/settings pass at v0.5.0 |
+| Release | v0.5.0 tag, CI and Release workflow succeeded |
 | Deployed chat | Passed at v0.5.0 (workspace ready, streamed answer, persistence) |
 | GitHub rate limit | Core limit 5,000 exhausted during the large metadata backfill/discovery burst; added a rate guard, lower backfill defaults, and explicit retry/backoff behavior |
 | UI | Desktop/mobile Discover, detail, chat; no horizontal overflow; RTL/dark checked |
