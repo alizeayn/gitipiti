@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Current v0.6.0 deployment notes plus proposed production target; verify before use |
-| Stage | v0.6.0 demo baseline |
+| Status | Current v0.7.0 deployment notes plus proposed production target; verify before use |
+| Stage | v0.7.0 Phase Zero baseline |
 | Targets | Local development, shared test server, future production |
 | Related | [`spec.md`](../../spec.md) §18; [architecture overview](../architecture/overview.md); ADR-0006 |
 
@@ -47,11 +47,12 @@ Implications:
 
 ---
 
-## 2.1 Current v0.6.0 demo deployment
+## 2.1 Current v0.7.0 deployment
 
-The demo is deployed to the shared test server as a dedicated Compose project. The temporary hostname is intentionally not recorded in this public
-document; it is supplied through environment variables and an nginx vhost on the
-host. Replacing the domain requires only DNS, the vhost certificate, and the
+The demo is deployed to the shared test server as a dedicated Compose project at
+<https://gitipiti.alizeynali.ir>. nginx terminates TLS with a Let's Encrypt
+certificate; the app binds `127.0.0.1:3100`. Replacing the hostname requires DNS,
+a certificate, the nginx `server_name`/certificate paths, and the
 `APP_URL`/`NEXT_PUBLIC_APP_URL` values — no application code change.
 
 Environment files on the server:
@@ -70,7 +71,7 @@ temporary exception to the "build in CI" rule; move to GHCR before the next
 release and prune the build cache. The app binds `127.0.0.1:3100`; nginx owns
 80/443 and terminates TLS.
 
-The v0.6.0 demo includes recent-first metadata sorting, cached source snapshots, parallel partial summaries, separate activity/workspace/summary lanes, an agent runtime cache, owner-scoped Saved/preferences, and explicit summary regeneration. It also includes a GitHub core-limit guard: metadata backfill and discovery fail/pause explicitly rather than issuing a request storm. The startup schema applies additive SQL changes for the current demo; it is not a versioned migration system. The first-class `/chat` routes synchronize bounded issue/PR records into PostgreSQL through the activity lane. The isolated `agent`
+The v0.7.0 deployment includes public repository previews, cursor-paginated discovery, manual/automatic summary policies with monthly budgets, reusable summary versions, cached/pruned source snapshots, parallel partial summaries, separate activity/workspace/summary lanes, an agent runtime cache, owner-scoped Saved/preferences, and explicit summary regeneration. It also includes a GitHub core-limit guard: metadata backfill and discovery fail/pause explicitly rather than issuing a request storm. The startup schema applies additive SQL changes for the current demo; it is not a versioned migration system. The first-class `/chat` routes synchronize bounded issue/PR records into PostgreSQL through the activity lane. The isolated `agent`
 service and one-shot `runtime-init` service (which fixes ownership of the
 workspace/session/agent volumes) remain. The agent has no database/GitHub/host
 credentials; the worker prepares read-only repository snapshots into the shared
@@ -160,9 +161,9 @@ for example `/etc/nginx/sites-available/gitipiti.conf`, symlink it into
 
 Requirements:
 
-- Dedicated domain/subdomain (owner to provide; DNS A/AAAA record).
-- TLS certificate via the server's existing mechanism (certbot or existing
-  wildcard).
+- Canonical domain: `gitipiti.alizeynali.ir` (DNS A/AAAA record).
+- TLS certificate via certbot webroot, renewed by the host's existing certbot
+  timer.
 - Proxy to `127.0.0.1:<project-port>`.
 - WebSocket/SSE support (`proxy_http_version 1.1`, `Upgrade`, `Connection`).
 - `proxy_buffering off` for SSE chat.

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Final proposal for owner review; product direction incorporates owner clarifications |
-| Current implementation baseline | v0.6.0; local agent safety fix is in `main` after that release |
+| Current implementation baseline | v0.7.0 Phase Zero: public previews, pagination, reusable/budgeted summaries |
 | License | MIT selected; see [`LICENSE`](../../LICENSE) |
 | Related assessment | [`vision-and-roadmap.md`](vision-and-roadmap.md) |
 | Related architecture proposal | [`ADR-0010`](../architecture/decisions/0010-public-browse-user-ownership-and-summary-contributions.md) |

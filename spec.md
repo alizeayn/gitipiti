@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document status | Living target specification — v0.6.0 demo baseline; draft |
-| Project stage | v0.6.0 — compact, GitHub-inspired product interface |
+| Document status | Living target specification — v0.7.0 Phase Zero baseline; draft |
+| Project stage | v0.7.0 — public previews and reusable summary foundations |
 | Last updated | 2026-12-03 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
@@ -3122,9 +3122,9 @@ Deliberate shortcuts to replace:
 - no service worker → Serwist PWA;
 - local server image builds → CI/GHCR images.
 
-The temporary demo hostname is intentionally not recorded in this public
-specification. It is controlled by deployment environment variables so it can
-be replaced without application changes.
+The canonical demo hostname is `gitipiti.alizeynali.ir`, deployed with TLS on
+the shared test server. Host-specific deployment values remain environment-driven
+so the domain can change without application code changes.
 
 ### Stage 2 additions
 

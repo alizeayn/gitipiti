@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | v0.6.0 demo; evolving |
+| Status | v0.7.0 Phase Zero demo; evolving |
 | Related | [`AGENT.md`](../../AGENT.md), [`spec.md`](../../spec.md), [`deployment.md`](../operations/deployment.md) |
 
 This document describes the currently implemented demo, not only the target
@@ -136,7 +136,7 @@ prepares a shallow public clone, exports a sanitized source snapshot, and syncs
 the repository's issues and pull requests into PostgreSQL. The agent uses
 read-only workspace tools and the authenticated activity data API; it streams
 its answer with path:line citations. Workspaces prepared before context version
-3 are re-prepared once.
+4 are revalidated; those containing nested `.repos` caches are re-prepared.
 
 ---
 
@@ -223,7 +223,7 @@ These are deliberate demo shortcuts; the current product assessment and implemen
 | Historical discovery | Per-run candidate/source observations; no historical star series yet | Dated snapshots and comparable velocity signals |
 | i18n | Cookie-based EN/FA with explicit direction | next-intl routing, catalogs, full test suite |
 | PWA | Standalone manifest, service-worker static/navigation fallback, safe areas; offline edge cases remain | Hardened install/update/offline flow and broader E2E coverage |
-| Tests | 57 unit tests (14 files) plus HTTP/chat/discovery smoke scripts | Integration/E2E/visual/accessibility/agent evals |
+| Tests | 68 unit tests (18 files) plus HTTP/chat/discovery smoke scripts | Integration/E2E/visual/accessibility/agent evals |
 
 Do not treat the demo shortcuts as the final architecture; the target remains
 [`spec.md`](../../spec.md).

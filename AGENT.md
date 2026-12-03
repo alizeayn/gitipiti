@@ -13,14 +13,14 @@ rules.
 
 ## 0. Current project state
 
-- **Current implementation: v0.6.0 single-owner demo. Target direction: public-read, account-enabled GitHub intelligence platform.**
+- **Current implementation: v0.7.0 Phase Zero — public previews, cursor pagination, reusable/budgeted shared summaries, and single-owner auth. Target direction: account-enabled public platform.**
 - The project specification is [`spec.md`](spec.md); the implemented-vs-target
   status is in [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md); the owner-confirmed product direction and roadmap are in [`docs/product/final-roadmap.md`](docs/product/final-roadmap.md).
-- A working demo is deployed on a private temporary host. The hostname is
-  configured through environment variables and must not be hard-coded in the
-  public repository or documentation.
-- Implemented in the current demo: Next.js dashboard, single-owner auth, asynchronous Trending + Explore + topic/search discovery with metadata refresh and recent/new sorting, manual intake, saved repositories/feedback, shared summary versions with explicit regeneration, bilingual summaries, explainable ranking, encrypted LLM settings, durable worker lanes, cached snapshots, bounded issue/PR sync, isolated read-only Pi Agent chat, responsive EN/FA UI, and a PWA shell.
-- Not yet implemented: public anonymous browsing, real multi-user accounts and user-scoped chat, per-user BYOK, opt-in/fair shared-summary budgets, scheduled discovery, historical star-velocity snapshots, versioned database migrations, complete activity history, private code-upload review, contribution tracking, and formal E2E/accessibility/agent eval suites.
+- The canonical deployment is <https://gitipiti.alizeynali.ir>, protected by
+  Let's Encrypt TLS and served through the shared host's existing nginx. The app
+  still binds only to its loopback port.
+- Implemented in the current demo: Next.js dashboard, anonymous repository previews, single-owner auth, asynchronous Trending + Explore + topic/search discovery with metadata refresh and recent/new sorting, manual intake, saved repositories/feedback, cursor-paginated feeds, manual/automatic summary modes with monthly budgets, reusable summary cache checks before LLM calls, shared summary versions, bilingual summaries, explainable ranking, encrypted LLM settings, durable worker lanes, cached/pruned snapshots, bounded issue/PR sync, isolated read-only Pi Agent chat, responsive EN/FA UI, and a PWA shell.
+- Not yet implemented: real multi-user accounts and user-scoped chat, per-user BYOK, multi-contributor shared-summary accounting, public publication/moderation of summaries, scheduled discovery, historical star-velocity snapshots, versioned database migrations, complete activity history, private code-upload review, contribution tracking, and formal E2E/accessibility/agent eval suites.
 - The GitHub repository is <https://github.com/alizeayn/gitipiti>.
 - `reports/` and the original requirements brief are intentionally excluded
   from Git. Official documentation under `docs/` is committed.

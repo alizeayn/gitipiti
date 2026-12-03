@@ -16,6 +16,7 @@ Proposed ADRs are for owner review; update the status when accepted.
 | [0008](0008-performance-and-freshness.md) | Freshness, bounded parallelism, and cached snapshots | Accepted |
 | [0009](0009-shared-summary-pool-and-explicit-regeneration.md) | Shared summary pool and explicit owner-funded regeneration | Accepted |
 | [0010](0010-public-browse-user-ownership-and-summary-contributions.md) | Public browse, user ownership, and shared summary contributions | Proposed |
+| [0011](0011-public-previews-and-reusable-summary-generation.md) | Public previews and reusable, budgeted summary generation | Accepted |
 
 ## Template
 

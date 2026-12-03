@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | Status | Implemented subset; target architecture for review |
-| Stage | v0.6.0 demo baseline |
+| Stage | v0.7.0 Phase Zero baseline |
 | Related | [`spec.md`](../../spec.md), [ADRs](decisions/), [implementation status](implementation-status.md), [background processing](background-processing.md), [LLM configuration](llm-configuration.md), [deployment](../operations/deployment.md) |
 
 This document describes the intended system shape at a level that should remain
 stable across implementation stages. Details of individual modules will be added
 as they are built.
 
-> **Current implementation:** the v0.6.0 demo implements a working subset
+> **Current implementation:** the v0.7.0 demo implements a working subset
 > (custom auth, raw SQL schema, priority task lanes, isolated Pi Agent,
 > cached source snapshots, synchronized activity, asynchronous multi-source
 > discovery, explainable recommendations, recent-first ordering, and parallel
@@ -23,7 +23,7 @@ as they are built.
 
 ## 1. Context
 
-The v0.6.0 implementation is a single-owner personal GitHub intelligence workbench. The owner-confirmed target is a public-read platform where anyone can browse published repository summaries and authenticated users receive private chat, personalization, and BYOK AI features. The system talks to GitHub for public data and the configured model provider for inference. It currently runs on a shared test server alongside unrelated applications, so isolation and resource discipline are part of the architecture. See ADR-0010 for the proposed public/private and contribution boundaries.
+The current v0.7.0 implementation is a single-owner GitHub intelligence workbench with anonymous repository previews. The target is a public-read platform where anyone can browse published repository summaries and authenticated users receive private chat, personalization, and BYOK AI features. The system talks to GitHub for public data and the configured model provider for inference. It currently runs on a shared test server alongside unrelated applications, so isolation and resource discipline are part of the architecture. See ADR-0010 for the proposed public/private and contribution boundaries.
 
 ```mermaid
 flowchart LR

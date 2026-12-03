@@ -17,6 +17,7 @@ live outside this directory in `reports/` and are intentionally not published.
 | [`architecture/discovery-and-recommendations.md`](architecture/discovery-and-recommendations.md) | Scale-ready discovery, manual intake, limits, and explainable recommendations. |
 | [`architecture/performance-and-freshness.md`](architecture/performance-and-freshness.md) | Recent sorting, metadata refresh, summary lanes, and fast snapshots. |
 | [`architecture/shared-pool-and-regeneration.md`](architecture/shared-pool-and-regeneration.md) | Shared summaries, owner scopes, attribution, update detection, and manual regeneration. |
+| [`architecture/public-preview-and-summary-reuse.md`](architecture/public-preview-and-summary-reuse.md) | Public previews, pagination, summary policies, cache keys, and quota reservations. |
 | [`ui/design-system.md`](ui/design-system.md) | Neutral design tokens, components, responsive rules, and PWA behavior. |
 | [`architecture/implementation-status.md`](architecture/implementation-status.md) | Implemented-vs-target status and verified behavior. |
 | [`architecture/decisions/`](architecture/decisions/) | Architecture Decision Records (ADRs). |
@@ -60,3 +61,4 @@ not create empty placeholder documents without content.
 | [0008](architecture/decisions/0008-performance-and-freshness.md) | Freshness, bounded parallelism, and cached snapshots | Accepted |
 | [0009](architecture/decisions/0009-shared-summary-pool-and-explicit-regeneration.md) | Shared summary pool and explicit regeneration | Accepted |
 | [0010](architecture/decisions/0010-public-browse-user-ownership-and-summary-contributions.md) | Public browse, user ownership, and shared summary contributions | Proposed |
+| [0011](architecture/decisions/0011-public-previews-and-reusable-summary-generation.md) | Public previews and reusable, budgeted summary generation | Accepted |

@@ -193,7 +193,7 @@ Build a fixture suite before investing in more prompts: code questions with expe
 
 - A working local setup guide, `.env.example`, Conventional Commit workflow, `CONTRIBUTING.md`, `SECURITY.md`, an MIT `LICENSE`, architecture/ADR docs, test commands, CI, and tagged release workflow exist.
 - `pnpm test`, typecheck, and build are green in this review; 57 unit tests cover meaningful domain/security behavior.
-- The repository explicitly excludes local environment files/reports from Git and keeps the demo's temporary host configuration out of the public docs.
+- The repository explicitly excludes local environment files and reports from Git. The canonical demo is documented as `gitipiti.alizeynali.ir`; host secrets remain environment-only.
 
 ### Gaps before a credible public release
 

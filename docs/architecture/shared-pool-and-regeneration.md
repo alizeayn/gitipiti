@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented Stage 6 |
+| Status | Implemented Stage 6; extended by Phase Zero (v0.7.0) |
 | Related | [performance and freshness](performance-and-freshness.md), ADR-0009, [`spec.md`](../../spec.md) §5.5 |
 
 ## 1. Shared versus owner-scoped data
 
-> **Scope note:** this document describes the v0.6.0 single-owner implementation
+> **Scope note:** this document describes the v0.6.0 origin of the single-owner implementation; Phase Zero adds public previews and reusable/budgeted summary generation (ADR-0011)
 > inside one self-hosted deployment. The owner-confirmed target is an anonymous-
 > readable public catalog plus user-scoped accounts and a shared summary pool on
 > the official hosted platform. `owner_key` is a demo seam, not a multi-user

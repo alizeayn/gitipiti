@@ -1,7 +1,7 @@
 # Gitipiti
 
 > An evidence-led guide to open-source projects and a private workspace for learning how to contribute.
-> The current app is a self-hosted demo; public browsing and account-based features are the target direction.
+> The current app is a single-owner demo with public repository previews; full accounts and public summary publication are the target direction.
 
 Gitipiti collects candidates from GitHub Trending, Explore, Search, and manual
 repository intake into a personal catalog. It generates bilingual first-pass
@@ -13,8 +13,12 @@ contribution discovery remain active product gaps.
 
 ## Status
 
-**Stage 6 — A compact, GitHub-inspired product interface (demo live).**
+**v0.7.0 — Phase Zero public/private foundations (demo live).**
 The app now includes:
+- anonymous repository-preview browsing, with summaries and AI tools gated behind an account;
+- server-side cursor pagination beyond the previous 500-project display cap;
+- opt-in manual/automatic summary generation with monthly task limits;
+- revision-, prompt-, schema-, and input-hash-based shared summary reuse before any LLM call;
 - single-owner authentication;
 - asynchronous discovery across GitHub Trending, Explore, and topic/rising-repository Search with bounded metadata concurrency and incremental new-project intake;
 - manual repository intake by URL through the same durable analysis pipeline;
@@ -42,10 +46,11 @@ The app now includes:
   responsive tables.
 
 Still incomplete: scheduled discovery runs, historical star-velocity snapshots,
-Drizzle migrations, pg-boss, Better Auth, full multi-user accounts, multi-repository
-sandbox containment, and the full committed Playwright/agent-eval suite. See the private `reports/` directory for the
-detailed stage report. The temporary deployment hostname is intentionally not
-recorded in this public repository.
+versioned migrations, pg-boss, full multi-user accounts, multi-repository
+sandbox containment, and the full committed Playwright/agent-eval suite. See the
+private `reports/` directory for detailed stage reports.
+
+The canonical demo is <https://gitipiti.alizeynali.ir>.
 
 ## What the product will do
 

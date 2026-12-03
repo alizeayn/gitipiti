@@ -30,7 +30,7 @@ sequenceDiagram
         WK->>WK: shallow clone + sanitize snapshot
         WK->>WK: sync issues + pull requests from GitHub
         WK->>DB: upsert issues/pulls + repository_sync
-        WK->>DB: workspace ready (context_version = 3)
+        WK->>DB: workspace ready (context_version = 4)
     end
     U->>Web: ask a question
     Web->>DB: persist user message
@@ -65,11 +65,14 @@ The agent never receives a GitHub token or database URL.
 - The workspace preparer does not write `.gitipiti-context` activity snapshots.
   Issue/PR tools now fail closed unless the authenticated internal API responds;
   they do not treat repository files as synced activity.
+- Nested `.repos` directories are excluded from new agent snapshots because they
+  are cached nested repositories, not the target repository's source. The UI and
+  agent prompt disclose this limitation.
 - The worker mounts the workspace volume read-write; the agent mounts it
   read-only.
-- `context_version = 3` marks a workspace with synchronized activity data and
-  the internal data API contract. Older rows are treated as missing and are
-  re-prepared.
+- `context_version = 4` marks a workspace with synchronized activity data,
+  the internal data API contract, and the `.repos` exclusion policy. Older rows
+  are revalidated; snapshots containing nested repository caches are rebuilt.
 - A failed/too-large workspace is surfaced to the user; the chat is not silently
   answered from stale memory.
 

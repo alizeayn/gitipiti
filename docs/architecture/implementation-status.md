@@ -2,54 +2,59 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 6 demo — UI redesign, saved collections, PWA, and shared pool; released |
+| Status | v0.7.0 Phase Zero — public previews, paginated discovery, reusable/budgeted summaries; deployed |
 | Last updated | 2026-12-03 |
+| Canonical deployment | <https://gitipiti.alizeynali.ir> |
 | Target architecture | [`spec.md`](../../spec.md), [ADRs](decisions/) |
 | Setup | [`docs/development/setup.md`](../development/setup.md) |
 
 ---
 
-## 1. Implemented in the v0.6.0 demo
+## 1. Implemented in v0.7.0
 
 | Area | Implemented |
 |---|---|
-| Web | Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS 4 |
+| Public access | Anonymous repository previews with discovery filters and sign-in prompts; previews never include summaries or private state |
+| Pagination | Cursor-based public and authenticated feeds, 100-row page ceiling, first-page counts only, indexes for supported sorts; verified through 911 projects |
 | Auth | Single-owner password/session with scrypt, signed HttpOnly cookie, rate limiting, page/API guards |
-| Discovery | Asynchronous Trending + Explore + rising/fresh/new/topic Search; metadata concurrency; current-source refresh; metadata backfill; bounded summary budget; discovery events |
-| Freshness | GitHub `created_at`/`updated_at`/`pushed_at` plus `metadata_checked_at`; Recent/Newest/For you sorting; recent-first Discover default; removed/404 projects fall back safely |
+| Discovery | Asynchronous Trending + Explore + rising/fresh/new/topic Search; metadata concurrency/backfill; discovery events |
+| Freshness | GitHub creation/update/push timestamps; Recent/Newest/For you sorting; removed/404 rows handled |
 | Manual intake | Validated GitHub URL through the same worker pipeline |
-| Summaries | Three parallel bilingual section groups; two summary workers; partial quick profiles; README/tree fetch; summary backfill; schema validation and retry |
-| Recommendations | Explainable feature profile, affinity/novelty/freshness/quality/trending, exploration interleave, persisted reasons and matches |
-| Repository activity | Separate priority lane for issue/PR metadata and bodies; up to 500 of each per repository; sync timestamps. Discussion comments, review threads, contributors, releases, and commits are not yet wired into the data layer. |
-| Agent | Persistent isolated Pi service; read-only workspace tools; authenticated activity API; project-scoped sessions; run-scoped key; bounded model-runtime cache; revision-based session invalidation |
-| Workspace | Cached bare mirror; depth-1 fetch; GitHub HEAD no-op checks; versioned `source-<sha>` snapshots; atomic path update; two workspace lanes; source/activity separation; update-check UI |
-| Chat | `/chat` landing, searchable switcher, immersive `/chat/[id]` with desktop sidebar and mobile layout; empty prompts; streaming SSE; citations; scroll anchoring; update check |
-| Rendering | Sanitized GFM Markdown, highlighted LTR code blocks, responsive tables, bidi isolation, EN/FA direction |
+| Summary policy | Manual/automatic modes, monthly task limit, explicit batch and single-project requests |
+| Summary reuse | Current-summary check and `summary_versions` lookup by revision/prompt/schema/input hash before any model call |
+| Summary budget | Atomic monthly reservations, task-idempotent usage ledger, token usage join, blocked/resume behavior |
+| Summaries | Three parallel bilingual groups, two workers, partial profiles, schema validation/retry |
+| Recommendations | Explainable feature profile with explicit exploration interleave |
+| Repository activity | Separate issue/PR metadata lane, bounded at 500 each; no discussion/review/contributor history yet |
+| Agent | Persistent isolated Pi service, read-only workspace tools, authenticated activity API, project sessions, run-scoped key, runtime cache |
+| Workspace | Cached mirror, depth-1 HEAD no-op checks, versioned snapshots (context v4), nested `.repos` exclusion, stale-snapshot pruning, quota estimates, atomic replacement |
+| Chat | `/chat` landing, searchable switcher, immersive conversation, SSE, citations, scroll anchoring |
+| Rendering | Sanitized GFM Markdown, LTR code blocks, responsive tables, bidi isolation, EN/FA |
 | LLM settings | Encrypted owner key, validation, per-purpose models, provider status, retry/resume |
-| UI | Neutral GitHub-inspired token system, compact Discover header, inline metrics, text-first repository cards, taste popover, project detail insight, RTL/dark; 320–430 px overflow checked |
-| Saved | Owner-scoped bookmark collection, save/unsave API, `/saved` page, filled bookmark state on cards/detail, Saved desktop nav and floating mobile dock |
-| PWA | Manifest (standalone/fullscreen, 192/512/maskable icons, shortcuts), service worker static/navigation fallback, iOS standalone metadata, safe-area/`viewport-fit=cover`, 100dvh chat |
-| Shared pool | Canonical shared summaries, owner-scoped saved/feedback/LLM settings, `summary_versions` history, minimal model attribution, explicit update indicator and manual owner-funded regeneration; no auto regeneration on push |
-| Tests | 57 unit tests (14 files), smoke scripts for HTTP/chat/discovery, typecheck/build; shared-pool regeneration manually verified during Stage 6 |
-| Ops | Docker Compose web/worker/agent/postgres + runtime-init, resource limits, private network, loopback web, nginx/TLS, health endpoints, structured logs |
+| UI | Neutral GitHub-inspired responsive interface; preview/login navigation for anonymous users; 320–430 px checked |
+| Saved/PWA | Owner bookmarks; standalone manifest, service worker, iOS metadata, safe areas |
+| Shared pool | Canonical shared summaries, immutable versions, model/owner attribution, explicit regeneration, no auto regeneration on push |
+| Ops | Dedicated Compose stack, resource limits, loopback web, nginx/TLS, health, structured logs |
+| Tests | 68 unit tests / 18 files, HTTP/chat/discovery smokes, typecheck/build |
 
 ---
 
-## 2. Deliberate shortcuts
+## 2. Deliberate limits
 
 | Area | Current | Target |
 |---|---|---|
-| Auth | Custom single-owner cookie | Better Auth with DB sessions |
-| Schema | Idempotent startup SQL | Drizzle migrations |
-| Queue | `processing_tasks` with priority lanes | pg-boss or documented durable queue |
-| Discovery schedule | Owner-triggered async runs | Scheduled hourly/daily runs |
-| Project profiles | Generated from metadata, README, and top-level paths without claim-level citations | Evidence-linked profile claims from verified repository/activity sources |
-| Recommendation | Explainable feature scorer | Optional learned/embedding ranker behind same explanations |
-| Agent containment | One agent container, project-scoped sessions | Per-project sandboxes for private/multi-user use |
-| Activity consistency | Asynchronous eventual sync | Scheduled incremental cursor sync |
-| Rate limits | Basic core-limit guard + throttle | Full rate-limit governor with ETag/cursor budget |
-| Tests | 57 unit tests plus smoke scripts; CI runs typecheck, unit tests, and build | Testcontainers, committed Playwright/visual/a11y, agent evals |
-| Deployment | Local server image builds | CI/GHCR images and SBOM |
+| Accounts | Custom single-owner cookie; owner-key scoping | Real user identities, Better Auth/DB sessions |
+| Public summaries | Public visitors see previews only | Publish validated summaries with moderation/privacy policy |
+| Summary funding | One owner key; monthly task cap | Multi-user BYOK, fair scheduler, task/token/spend caps |
+| Schema | Idempotent startup SQL | Versioned migrations |
+| Queue | `processing_tasks` priority lanes | pg-boss or documented durable queue |
+| Discovery schedule | Owner-triggered | Scheduled hourly/daily runs |
+| Profiles | Metadata/README/top-level paths; no claim citations | Evidence-linked claims |
+| Agent containment | One container, project-scoped sessions | Per-user/per-project sandboxes |
+| Activity | Bounded issue/PR metadata | Comments, reviews, diffs, contributors, releases |
+| Rate limits | Basic core guard | ETag/cursor governor with reserved budgets |
+| Tests | Unit + smoke | Testcontainers, Playwright/visual/a11y, agent evals |
+| Deployment | Server builds | CI/GHCR images and SBOM |
 
 ---
 
@@ -58,39 +63,28 @@
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Pass |
-| `pnpm test` | 57 tests / 14 files pass |
+| `pnpm test` | **68 tests / 18 files pass** |
 | `pnpm build` | Pass (Next.js standalone) |
-| Repository ordering | `/api/projects?sort=recent` returned GitHub `pushed_at` order (latest first); `/api/projects?sort=new` uses GitHub creation time |
-| Metadata | 583/598 projects have GitHub creation metadata; 598/598 metadata checks recorded; 404/451 repositories are checked rather than retried forever |
-| Summary baseline | 102 calls, p50 42,375 ms, avg 43,487 ms before Stage 5 |
-| Summary after | Stage 5: 665 group calls p50 16,669 ms; 219 tasks p50 19 s. Stage 6 preserves the pipeline while removing automatic regeneration. |
-| Summary concurrency | 2 lanes; observed 7–18 s task completions for small repositories; backfill replenishes pending work |
-| Workspace source | 1 MB first preparation 3.7–3.9 s; same-SHA/update check 0.9–2.1 s; 22 MB first download 32.6 s (network-bound) |
-| Activity separation | 1 MB activity sync 1.4 s after source ready; source readiness no longer waits for issues/PRs |
-| Agent runtime cache | Cold run 15.4 s; warm cached runtime 13.4 s; one session namespace per project |
-| Local smoke | Health/auth/summary/feedback/settings pass |
-| Chat smoke | Workspace, streamed answer, citations, persistence pass locally |
-| Discovery smoke | Async run and invalid manual URL pass locally |
-| Deployed discovery | 120 candidates, 104 new, 20 queued, 95 deferred in 33 s |
-| Deployed smoke | Health/auth/summary/feedback/settings pass at v0.5.0 |
-| Release | v0.6.0 tag, CI and Release workflow succeeded |
-| Deployed chat | Passed at v0.5.0 (workspace ready, streamed answer, persistence) |
-| GitHub rate limit | Core limit 5,000 exhausted during the large metadata backfill/discovery burst; added a rate guard, lower backfill defaults, and explicit retry/backoff behavior |
-| Mobile layout | Discover/Saved/Project/Chat/Settings: no document overflow at 320, 360, 390, 430 px |
-| UI | Compact header, inline metrics, text-first cards, taste popover, centered chat selector, icon-only send, floating 4-item dock; no console errors |
-| PWA | `/manifest.webmanifest` standalone/fullscreen; apple meta; 192/512/maskable/apple icons return 200; service worker registered; `viewport-fit=cover` |
-| Saved | API save/un-save and `/saved` UI pass; bookmarks owner-scoped |
-| Shared pool | 806 summary versions (no duplicate version keys), existing summaries migrated; `summary_versions` model/owner/revision metadata present |
-| Manual regeneration | API regenerated a shared summary with owner model/key; status partial→ready; `summaryOutdated` cleared; manual version recorded |
-| Owner scoping | `owner_settings`, `owner_feedback`, `saved_projects` populated; new LLM calls carry `owner_key`; global app settings/feedback migrated |
-| Discovery freshness | Recent API ordering verified; 598 projects, 583 with GitHub creation metadata; final 120-candidate run 33s |
-| Server coexistence | Dedicated Compose project, no 80/443 bind, resource limits preserved |
-| Disk | 1.8 GB free after v0.6.0 images and cache prune |
+| Domain/TLS | `https://gitipiti.alizeynali.ir`; Let's Encrypt certificate valid to 2027-03-03; HTTP redirects to HTTPS |
+| Public previews | Anonymous project page contains no generated summary text; same page authenticated contains it |
+| Pagination | Public cursor walk returned **911 unique projects in 10 requests**, proving the feed is no longer capped at 500 |
+| Cache reuse | Current project regeneration returned `status: cached`; `llm_calls` count stayed **2680 → 2680** |
+| Batch reuse | One current project through `/api/projects/summaries`: requested 1, cached 1, queued 0 |
+| Summary budget | Local PostgreSQL checks: first reservation succeeds, same task is idempotent, second task is blocked at limit 1, usage reconciles |
+| Auth API payload | 24 full project records: **175,310 → 54,985 bytes** after overview-only card projection |
+| Public API payload | 24 previews, **15,515 bytes** |
+| Server response times | Public API 13–51 ms; authenticated page API 28–72 ms; authenticated feed page 186–274 ms (loopback, after warm-up) |
+| External page latency | Public home p50 ~1.2 s over WAN; server-side ~0.2 s — remaining delay is network/TLS, not query work |
+| Navigation cache | Client `staleTimes` dynamic 30 s / static 180 s so returning to a visited tab does not block on a fresh WAN request |
+| T3 Code preparation | Old failure reproduced from dead `.repos/.../tsgo` symlink; rebuilt with context v4, `.repos/**` excluded, **241,004,608 bytes**, first ready in ~50 s; same-revision retry **431 ms** |
+| App-store chat smoke | Workspace ready, streamed answer, 2 tools, first token 9.8 s, total 12.9 s, citations + persistence pass |
+| T3 Code chat | 2 tools, first token 10.1 s, total 12.5 s, cited answer returned; conversation workflow works |
+| Workspace pruning | Worker startup removed 4 stale snapshots; quota cleanup and immediate previous-snapshot removal added |
+| Deployment | v0.7.0 web/worker/agent running; Postgres healthy; disk 4.7 GB free |
+| Prior releases | v0.6.0 CI/Release succeeded; v0.7.0 CI/release recorded after tag |
 
 ---
 
 ## 4. Product gaps to prioritize
 
-See the [product assessment and roadmap](../product/vision-and-roadmap.md) for the rationale and full sequencing. The most consequential next work is evidence-backed profiles/citations, working and fresh activity retrieval, scheduled daily discovery, actionable contribution research, migration/test reliability, and accurate public-facing docs.
-
-The earlier multi-user/OAuth, summary-history UI, larger-repository optimization, and per-project sandbox items remain optional or conditional. Multi-user hosting is not a prerequisite for an open-source self-hosted release.
+See [`docs/product/final-roadmap.md`](../product/final-roadmap.md). The immediate next work is real accounts/user-scoped keys, public-summary publication policy, deeper activity evidence, scheduled discovery, versioned migrations, and the committed E2E/agent-eval suite.
