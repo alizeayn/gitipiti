@@ -19,7 +19,7 @@ Security-sensitive areas include:
 - authentication and session handling;
 - owner-only LLM credential storage and encryption;
 - the shared-server isolation boundary;
-- the Pi Agent sandbox (when implemented);
+- the isolated, read-only Pi Agent sandbox and its workspace/data boundaries;
 - prompt injection from repository content;
 - path traversal and arbitrary file reads;
 - GitHub/LLM token handling;

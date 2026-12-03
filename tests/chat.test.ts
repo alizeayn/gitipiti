@@ -63,5 +63,7 @@ describe("chat helpers", () => {
     expect(prompt).toContain("Persian");
     expect(prompt).toContain("read-only");
     expect(prompt).toContain("Do not write");
+    expect(prompt).not.toContain("list_releases");
+    expect(prompt).not.toContain("list_commits");
   });
 });

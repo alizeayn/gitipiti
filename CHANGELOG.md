@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Agent issue/PR tools now fail closed when the authenticated activity API is unavailable instead of treating files from the repository workspace as synchronized records.
+
+### Changed
+
+- Removed release/commit agent tools until their data sources are wired and covered by tests.
+
 ## [0.6.0] — 2026-12-03
 
 ### Changed

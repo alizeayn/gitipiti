@@ -59,7 +59,7 @@ shown before the full profile is ready.
    sub-second.
 3. `git archive <revision>` extracts into a versioned `source-<sha>` directory
    and atomically updates `project_workspaces.path`.
-4. Source readiness is independent of issue/PR/release/commit fetching.
+4. Source readiness is independent of issue/PR activity fetching.
 5. A separate `activity` task syncs issues/PRs into PostgreSQL in the activity
    lane and updates `activity_status`.
 6. Workspace tasks run in two lanes (`WORKSPACE_CONCURRENCY=2`), separate from

@@ -100,10 +100,6 @@ async function totalWorkspaceSize(): Promise<number> {
   return directorySize(/* turbopackIgnore: true */ root).catch(() => 0);
 }
 
-export function hasWorkspaceContext(workspacePath: string): boolean {
-  return existsSync(/* turbopackIgnore: true */ path.join(workspacePath, ".gitipiti-context", "issues.json"));
-}
-
 export async function getWorkspace(projectId: string) {
   const result = await query<{
     project_id: string;

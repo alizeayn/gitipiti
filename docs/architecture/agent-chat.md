@@ -61,8 +61,10 @@ The agent never receives a GitHub token or database URL.
 - Enforces per-repository and total workspace size limits.
 - Fetches issues and pull requests from GitHub (up to five pages of 100 items per
   type), including merged/closed timestamps, and upserts them into PostgreSQL.
-- Writes matching JSON snapshots under `.gitipiti-context/` as a fallback.
 - Stores path/revision/size/context version in `project_workspaces`.
+- The workspace preparer does not write `.gitipiti-context` activity snapshots.
+  Issue/PR tools now fail closed unless the authenticated internal API responds;
+  they do not treat repository files as synced activity.
 - The worker mounts the workspace volume read-write; the agent mounts it
   read-only.
 - `context_version = 3` marks a workspace with synchronized activity data and
@@ -83,13 +85,13 @@ The agent never receives a GitHub token or database URL.
   files from the repository.
 - Tools are custom and read-only:
   `read_file`, `search_code`, `list_files`, `list_issues`, `get_issue`,
-  `list_pull_requests`, `get_pull_request`, `list_releases`, `list_commits`.
-- Issue/PR/release/commit questions prefer the synchronized PostgreSQL data
-  through the authenticated internal API (`DATA_API_URL`, bearer
-  `AGENT_INTERNAL_TOKEN`). The `.gitipiti-context/` JSON snapshot is used only
-  when the internal service is unavailable or returns no record.
-- The internal data API is read-only and returns counts plus a sync timestamp so
+  `list_pull_requests`, `get_pull_request`.
+- Issue/PR questions use the synchronized PostgreSQL data through the
+  authenticated internal API (`DATA_API_URL`, bearer `AGENT_INTERNAL_TOKEN`).
+  The internal data API is read-only and returns counts plus a sync timestamp so
   the agent can tell the user how complete and fresh the answer is.
+- Release/commit research is not currently exposed. Add it only after the data
+  producer, freshness contract, and tests exist.
 - No bash, edit, write, codemode, MCP, or package installation.
 - File paths are canonicalized and must remain inside the assigned workspace;
   symlinks that escape are rejected.
@@ -153,6 +155,9 @@ The agent never receives a GitHub token or database URL.
   can be incomplete for repositories above that cap.
 - Activity data is refreshed when the workspace is prepared, not on a schedule
   or on every question.
+- Current issue/PR data includes bounded records and bodies, not issue discussion
+  comments, PR review threads, changed-file diffs, or contributor history.
+- Release/commit data is not synchronized or exposed to the agent yet.
 - No code map/symbol index yet; search is regex + file reads.
 - No formal agent eval harness yet; smoke-chat checks a real run.
 - Agent session fallback reconstruction is not implemented.

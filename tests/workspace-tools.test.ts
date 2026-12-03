@@ -1,5 +1,5 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,34 +8,34 @@ import { createWorkspaceTools } from "../agent/tools";
 
 let root = "";
 let outside = "";
+let base = "";
 
 beforeAll(async () => {
-  const base = await mkdtemp(path.join(tmpdir(), "gitipiti-tools-"));
+  base = await mkdtemp(path.join(tmpdir(), "gitipiti-tools-"));
   root = path.join(base, "workspace");
   outside = path.join(base, "outside.txt");
   await mkdir(path.join(root, "src"), { recursive: true });
   await writeFile(path.join(root, "README.md"), "# Demo\n\nThis is a demo project.\n");
   await writeFile(path.join(root, "src", "core.ts"), "export function add(a: number, b: number) {\n  return a + b;\n}\n");
-  await mkdir(path.join(root, ".gitipiti-context"), { recursive: true });
-  await writeFile(path.join(root, ".gitipiti-context", "issues.json"), JSON.stringify([{
+  await writeFile(outside, JSON.stringify([{
     number: 7,
-    title: "Camera finding is missing under load",
+    title: "UNTRUSTED_SYMLINK_MARKER",
     state: "open",
-    author: "maintainer",
+    author: "untrusted",
     labels: ["bug"],
-    body: "The camera finding disappears when the suite runs under load.",
-    comments: 2,
-    htmlUrl: "https://github.com/acme/demo/issues/7",
+    body: "This is repository-controlled and must not be used as synced activity.",
+    comments: 0,
+    htmlUrl: "https://example.invalid/issue/7",
     updatedAt: "2026-11-30T00:00:00Z",
   }]));
-  await writeFile(path.join(root, ".gitipiti-context", "pull_requests.json"), "[]");
-  await writeFile(path.join(root, ".gitipiti-context", "releases.json"), "[]");
-  await writeFile(path.join(root, ".gitipiti-context", "commits.json"), "[]");
-  await writeFile(outside, "secret");
+  const contextDir = path.join(root, ".gitipiti-context");
+  await mkdir(contextDir, { recursive: true });
+  await symlink(outside, path.join(contextDir, "issues.json"));
+  await symlink(outside, path.join(contextDir, "pull_requests.json"));
 });
 
-afterEach(async () => {
-  // Keep one fixture for the suite; cleanup happens in the process temp dir.
+afterAll(async () => {
+  await rm(base, { recursive: true, force: true });
 });
 
 function tool(name: string) {
@@ -65,15 +65,23 @@ describe("workspace tools", () => {
     expect(text).toContain("src/");
   });
 
-  it("lists and reads issues from the prepared context", async () => {
+  it("fails closed instead of reading repository-controlled context when the API is unavailable", async () => {
     const list = await tool("list_issues").execute("call", { state: "open" }, undefined, undefined, {} as never);
     const listText = list.content[0].type === "text" ? list.content[0].text : "";
-    expect(listText).toContain("#7 [open] Camera finding is missing under load");
+    expect(listText).toContain("Synchronized issue data is unavailable");
+    expect(listText).not.toContain("UNTRUSTED_SYMLINK_MARKER");
 
-    const detail = await tool("get_issue").execute("call", { number: 7 }, undefined, undefined, {} as never);
-    const detailText = detail.content[0].type === "text" ? detail.content[0].text : "";
-    expect(detailText).toContain("https://github.com/acme/demo/issues/7");
-    expect(detailText).toContain("camera finding disappears");
+    await expect(
+      tool("get_issue").execute("call", { number: 7 }, undefined, undefined, {} as never),
+    ).rejects.toThrow(/synchronized issue data is unavailable/i);
+
+    const pulls = await tool("list_pull_requests").execute("call", { state: "all" }, undefined, undefined, {} as never);
+    const pullsText = pulls.content[0].type === "text" ? pulls.content[0].text : "";
+    expect(pullsText).toContain("Synchronized pull request data is unavailable");
+    expect(pullsText).not.toContain("UNTRUSTED_SYMLINK_MARKER");
+    await expect(
+      tool("get_pull_request").execute("call", { number: 7 }, undefined, undefined, {} as never),
+    ).rejects.toThrow(/synchronized pull request data is unavailable/i);
   });
 
   it("prefers synchronized issue data from the internal data API", async () => {
@@ -120,7 +128,7 @@ describe("workspace tools", () => {
     }
   });
 
-  it("falls back to context when the data API has no successful sync", async () => {
+  it("does not fall back to workspace files when the API reports an unsuccessful sync", async () => {
     const server = createServer((_request, response) => {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({
@@ -142,11 +150,18 @@ describe("workspace tools", () => {
       if (!list) throw new Error("missing list_issues tool");
       const result = await list.execute("call", { state: "open" }, undefined, undefined, {} as never);
       const text = result.content[0].type === "text" ? result.content[0].text : "";
-      expect(text).toContain("#7 [open] Camera finding is missing under load");
-      expect(text).not.toContain("Counts: 0 open");
+      expect(text).not.toContain("UNTRUSTED_SYMLINK_MARKER");
+      expect(text).toContain("Sync warning:");
+      expect(text).toContain("GitHub returned HTTP 502");
     } finally {
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     }
+  });
+
+  it("does not expose release or commit tools without a trusted data source", () => {
+    const names = createWorkspaceTools(root).map((item) => item.name);
+    expect(names).not.toContain("list_releases");
+    expect(names).not.toContain("list_commits");
   });
 
   it("rejects path traversal outside the workspace", async () => {

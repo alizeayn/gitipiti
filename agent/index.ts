@@ -259,7 +259,7 @@ async function handleChat(req: IncomingMessage, res: ServerResponse) {
       modelRuntime,
       model,
       thinkingLevel: body.thinkingLevel,
-      tools: ["read_file", "search_code", "list_files", "list_issues", "get_issue", "list_pull_requests", "get_pull_request", "list_releases", "list_commits"],
+      tools: ["read_file", "search_code", "list_files", "list_issues", "get_issue", "list_pull_requests", "get_pull_request"],
       customTools: createWorkspaceTools(workspace, {
         projectId: body.projectId,
         dataUrl: process.env.DATA_API_URL || "http://web:3000",
