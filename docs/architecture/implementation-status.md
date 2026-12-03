@@ -82,7 +82,7 @@
 | T3 Code chat | 2 tools, first token 10.1 s, total 12.5 s, cited answer returned; conversation workflow works |
 | Workspace pruning | Worker startup removed 4 stale snapshots; quota cleanup and immediate previous-snapshot removal added |
 | Deployment | v0.7.1 web/worker/agent running; Postgres healthy; disk 6.2 GB free after image/cache prune |
-| Release | v0.7.0 tag/release succeeded; v0.7.1 patch follows the feed/copy fixes |
+| Release | v0.7.1 tag `6ca2792`; CI run `47204936649` and Release run `47204950356` succeeded |
 
 ---
 
