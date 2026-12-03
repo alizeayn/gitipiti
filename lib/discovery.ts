@@ -759,7 +759,7 @@ export async function requeueSummary(projectId: string, ownerKey = currentOwnerK
   const dedupKey = `summary:${projectId}:manual:${Date.now()}`;
   const inserted = await query<{ id: string }>(
     `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority, payload)
-     VALUES ($1, 'summary', $2, 80, $3::jsonb)
+     VALUES ($1, 'summary', $2, 200, $3::jsonb)
      ON CONFLICT DO NOTHING
      RETURNING id`,
     [projectId, dedupKey, JSON.stringify({ ownerKey, source: "manual" })],

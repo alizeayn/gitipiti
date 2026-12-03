@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | v0.7.0 Phase Zero — public previews, paginated discovery, reusable/budgeted summaries; deployed |
+| Status | v0.7.1 Phase Zero — public previews, paginated discovery, reusable/budgeted summaries; deployed |
 | Last updated | 2026-12-03 |
 | Canonical deployment | <https://gitipiti.alizeynali.ir> |
 | Target architecture | [`spec.md`](../../spec.md), [ADRs](decisions/) |
@@ -74,14 +74,15 @@
 | Auth API payload | 24 full project records: **175,310 → 54,985 bytes** after overview-only card projection |
 | Public API payload | 24 previews, **15,515 bytes** |
 | Server response times | Public API 13–51 ms; authenticated page API 28–72 ms; authenticated feed page 186–274 ms (loopback, after warm-up) |
-| External page latency | Public home p50 ~1.2 s over WAN; server-side ~0.2 s — remaining delay is network/TLS, not query work |
+| Compression | nginx gzip reduces public API 15,515→5,307 bytes and public HTML 93,670→15,188 bytes |
+| External page latency | Server-side public home 0.21–0.59 s; WAN observations 1.6–4.5 s during review — remaining delay is network/TLS, not query work |
 | Navigation cache | Client `staleTimes` dynamic 30 s / static 180 s so returning to a visited tab does not block on a fresh WAN request |
 | T3 Code preparation | Old failure reproduced from dead `.repos/.../tsgo` symlink; rebuilt with context v4, `.repos/**` excluded, **241,004,608 bytes**, first ready in ~50 s; same-revision retry **431 ms** |
 | App-store chat smoke | Workspace ready, streamed answer, 2 tools, first token 9.8 s, total 12.9 s, citations + persistence pass |
 | T3 Code chat | 2 tools, first token 10.1 s, total 12.5 s, cited answer returned; conversation workflow works |
 | Workspace pruning | Worker startup removed 4 stale snapshots; quota cleanup and immediate previous-snapshot removal added |
-| Deployment | v0.7.0 web/worker/agent running; Postgres healthy; disk 4.7 GB free |
-| Release | v0.7.0 tag `0570d06`; CI run `47202570826` and Release run `47202610493` succeeded |
+| Deployment | v0.7.1 web/worker/agent running; Postgres healthy; disk 6.2 GB free after image/cache prune |
+| Release | v0.7.0 tag/release succeeded; v0.7.1 patch follows the feed/copy fixes |
 
 ---
 

@@ -13,7 +13,7 @@ contribution discovery remain active product gaps.
 
 ## Status
 
-**v0.7.0 — Phase Zero public/private foundations (demo live).**
+**v0.7.1 — Phase Zero public/private foundations (demo live).**
 The app now includes:
 - anonymous repository-preview browsing, with summaries and AI tools gated behind an account;
 - server-side cursor pagination beyond the previous 500-project display cap;

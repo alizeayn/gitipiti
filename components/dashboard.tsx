@@ -330,7 +330,7 @@ export function Dashboard({
       {filtered.length ? (
         <>
           <section className="repo-grid">
-            {filtered.map((project) => <ProjectCard key={project.id} project={project} locale={locale} onFeedbackChanged={refreshFeed} showReason={view === "for-you"} />)}
+            {filtered.map((project) => <ProjectCard key={project.id} project={project} locale={locale} onFeedbackChanged={() => { void refreshPageState(); }} showReason={view === "for-you"} />)}
           </section>
           <div ref={sentinelRef} className="h-6" aria-hidden="true" />
           {cursor ? (

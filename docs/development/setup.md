@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | v0.7.0 Phase Zero demo; evolving |
+| Status | v0.7.1 Phase Zero demo; evolving |
 | Related | [`AGENT.md`](../../AGENT.md), [`spec.md`](../../spec.md), [`deployment.md`](../operations/deployment.md) |
 
 This document describes the currently implemented demo, not only the target

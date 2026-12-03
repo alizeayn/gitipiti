@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.1] — 2026-12-03
+
+### Fixed
+
+- Liking or disliking a card in the paginated feed no longer resets the loaded feed to the first page.
+- Explicit single-project summary requests now outrank batch requests in the worker queue.
+- Anonymous footer copy now distinguishes public previews from sign-in-only features.
+
 ## [0.7.0] — 2026-12-03
 
 ### Added
