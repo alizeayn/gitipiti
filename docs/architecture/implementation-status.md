@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Implemented in the Stage 5 demo
+## 1. Implemented in the v0.6.0 demo
 
 | Area | Implemented |
 |---|---|
@@ -20,7 +20,7 @@
 | Manual intake | Validated GitHub URL through the same worker pipeline |
 | Summaries | Three parallel bilingual section groups; two summary workers; partial quick profiles; README/tree fetch; summary backfill; schema validation and retry |
 | Recommendations | Explainable feature profile, affinity/novelty/freshness/quality/trending, exploration interleave, persisted reasons and matches |
-| Repository activity | Separate priority activity lane for issues/PRs/releases/commits; up to 500 issues/PRs per repository; sync timestamps |
+| Repository activity | Separate priority lane for issue/PR metadata and bodies; up to 500 of each per repository; sync timestamps. Discussion comments, review threads, contributors, releases, and commits are not yet wired into the data layer. |
 | Agent | Persistent isolated Pi service; read-only workspace tools; authenticated activity API; project-scoped sessions; run-scoped key; bounded model-runtime cache; revision-based session invalidation |
 | Workspace | Cached bare mirror; depth-1 fetch; GitHub HEAD no-op checks; versioned `source-<sha>` snapshots; atomic path update; two workspace lanes; source/activity separation; update-check UI |
 | Chat | `/chat` landing, searchable switcher, immersive `/chat/[id]` with desktop sidebar and mobile layout; empty prompts; streaming SSE; citations; scroll anchoring; update check |
@@ -30,9 +30,8 @@
 | Saved | Owner-scoped bookmark collection, save/unsave API, `/saved` page, filled bookmark state on cards/detail, Saved desktop nav and floating mobile dock |
 | PWA | Manifest (standalone/fullscreen, 192/512/maskable icons, shortcuts), service worker static/navigation fallback, iOS standalone metadata, safe-area/`viewport-fit=cover`, 100dvh chat |
 | Shared pool | Canonical shared summaries, owner-scoped saved/feedback/LLM settings, `summary_versions` history, minimal model attribution, explicit update indicator and manual owner-funded regeneration; no auto regeneration on push |
-| Tests | 56 unit tests (14 files), HTTP/chat/discovery smoke, typecheck/build, manual shared-pool regeneration test |
+| Tests | 57 unit tests (14 files), smoke scripts for HTTP/chat/discovery, typecheck/build; shared-pool regeneration manually verified during Stage 6 |
 | Ops | Docker Compose web/worker/agent/postgres + runtime-init, resource limits, private network, loopback web, nginx/TLS, health endpoints, structured logs |
-| Tests | 52 unit tests (13 files), HTTP/chat/discovery smoke, typecheck/build, benchmark tooling |
 
 ---
 
@@ -44,12 +43,12 @@
 | Schema | Idempotent startup SQL | Drizzle migrations |
 | Queue | `processing_tasks` with priority lanes | pg-boss or documented durable queue |
 | Discovery schedule | Owner-triggered async runs | Scheduled hourly/daily runs |
-| Summary model | Heuristic section generation | Evaluate learned ranker and richer code evidence |
+| Project profiles | Generated from metadata, README, and top-level paths without claim-level citations | Evidence-linked profile claims from verified repository/activity sources |
 | Recommendation | Explainable feature scorer | Optional learned/embedding ranker behind same explanations |
 | Agent containment | One agent container, project-scoped sessions | Per-project sandboxes for private/multi-user use |
 | Activity consistency | Asynchronous eventual sync | Scheduled incremental cursor sync |
 | Rate limits | Basic core-limit guard + throttle | Full rate-limit governor with ETag/cursor budget |
-| Tests | 52 unit + smoke + local benchmark | Testcontainers, committed Playwright/visual/a11y, agent evals |
+| Tests | 57 unit tests plus smoke scripts; CI runs typecheck, unit tests, and build | Testcontainers, committed Playwright/visual/a11y, agent evals |
 | Deployment | Local server image builds | CI/GHCR images and SBOM |
 
 ---
@@ -59,7 +58,7 @@
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Pass |
-| `pnpm test` | 56 tests / 14 files pass |
+| `pnpm test` | 57 tests / 14 files pass |
 | `pnpm build` | Pass (Next.js standalone) |
 | Repository ordering | `/api/projects?sort=recent` returned GitHub `pushed_at` order (latest first); `/api/projects?sort=new` uses GitHub creation time |
 | Metadata | 583/598 projects have GitHub creation metadata; 598/598 metadata checks recorded; 404/451 repositories are checked rather than retried forever |
@@ -90,12 +89,8 @@
 
 ---
 
-## 4. Next increments
+## 4. Product gaps to prioritize
 
-1. Add multi-user authentication/OAuth and bind owner scope to authenticated identities.
-2. Add scheduled discovery and metadata/activity refresh.
-3. Add a full GitHub rate-limit governor with ETag/cursor use and reserved Search/API budgets.
-4. Add summary-version history UI and an owner model picker on the project page.
-5. Evaluate larger-repository snapshot strategies (tarball/sparse partial) for the 10-second target.
-6. Add Testcontainers integration and committed Playwright E2E/visual/axe tests.
-7. Harden per-project sandboxing for multi-user/private usage.
+See the [product assessment and roadmap](../product/vision-and-roadmap.md) for the rationale and full sequencing. The most consequential next work is evidence-backed profiles/citations, working and fresh activity retrieval, scheduled daily discovery, actionable contribution research, migration/test reliability, and accurate public-facing docs.
+
+The earlier multi-user/OAuth, summary-history UI, larger-repository optimization, and per-project sandbox items remain optional or conditional. Multi-user hosting is not a prerequisite for an open-source self-hosted release.

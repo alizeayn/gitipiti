@@ -2,14 +2,14 @@
 
 | Field | Value |
 |---|---|
-| Document status | Draft v0.9 — Stage 6 demo implementation |
-| Project stage | Stage 6 — compact, GitHub-inspired product interface |
-| Last updated | 2026-11-30 |
+| Document status | Living target specification — v0.6.0 demo baseline; draft |
+| Project stage | v0.6.0 — compact, GitHub-inspired product interface |
+| Last updated | 2026-12-03 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
 | Repository | <https://github.com/alizeayn/gitipiti> |
 | Document type | Living specification; updated at every stage |
-| Related documents | [`AGENT.md`](AGENT.md), [`docs/architecture/overview.md`](docs/architecture/overview.md), [`docs/architecture/decisions/`](docs/architecture/decisions/), [`docs/database/schema-draft.md`](docs/database/schema-draft.md), [`docs/i18n/rtl-guidelines.md`](docs/i18n/rtl-guidelines.md), [`docs/operations/deployment.md`](docs/operations/deployment.md) |
+| Related documents | [`AGENT.md`](AGENT.md), [`docs/product/vision-and-roadmap.md`](docs/product/vision-and-roadmap.md), [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md), [`docs/architecture/overview.md`](docs/architecture/overview.md), [`docs/architecture/decisions/`](docs/architecture/decisions/), [`docs/database/schema-draft.md`](docs/database/schema-draft.md), [`docs/i18n/rtl-guidelines.md`](docs/i18n/rtl-guidelines.md), [`docs/operations/deployment.md`](docs/operations/deployment.md) |
 
 ---
 
@@ -31,6 +31,14 @@ architecture are recorded as ADRs and linked from here.
 Nothing in this document authorizes an implementation shortcut that violates
 [`AGENT.md`](AGENT.md). Where the two documents overlap, the stricter
 requirement applies.
+
+> **Status-reading note:** this specification contains the long-term target and
+> historical proposals; it is not a feature-completion checklist. For shipped
+> behavior, consult [`implementation-status.md`](docs/architecture/implementation-status.md).
+> For current product identity, prioritization, and the forward roadmap, consult
+> [`docs/product/vision-and-roadmap.md`](docs/product/vision-and-roadmap.md).
+> The initial stage sequence in §22 is retained as project history and is
+> superseded by that current roadmap.
 
 ---
 
@@ -2568,10 +2576,12 @@ history.
 
 ---
 
-## 22. Roadmap and stage plan
+## 22. Historical initial stage plan
 
-The stages are sequential but may overlap in research. Each stage ends with
-tests, docs, a report, commits, and a release when meaningful.
+The original Stage 0–6 sequence below is retained to explain how the first
+implementation was planned; it is not the current forward plan and some of its
+stages are already complete. The current prioritized roadmap is
+[`docs/product/vision-and-roadmap.md`](docs/product/vision-and-roadmap.md).
 
 ### Stage 0 — Initiation and specification review (current)
 
@@ -3088,8 +3098,10 @@ be replaced without application changes.
 - Project chat UI on the project page with workspace preparation states,
   compact progress milestones, streaming answers, stop/abort, mobile composer,
   RTL-aware message rendering, and a dedicated full-screen mode.
-- Worker-prepared issue/PR/release/commit context snapshots and read-only agent
-  tools for project activity questions.
+- Historical Stage 2 implementation included worker-prepared activity context
+  snapshots. The v0.6.0 workspace no longer creates trusted sidecars; current
+  agent activity tools use only the authenticated issue/PR data API and fail
+  closed when it is unavailable.
 - Abort endpoint, watchdog, partial/final persistence on client disconnect, and
   an explicit per-turn answer-language directive.
 - `runtime-init` one-shot volume ownership service in Compose.
@@ -3148,9 +3160,10 @@ be replaced without application changes.
 - Worker synchronization of issues and pull requests into PostgreSQL
   (`issues`, `pull_requests`, `repository_sync`) with five pages of 100 items per
   type, merged/closed timestamps, and a recorded sync time.
-- Authenticated internal data API for the isolated agent; issue/PR tools prefer
-  the synchronized data and fall back to the prepared context snapshot only when
-  the data service is unavailable.
+- Authenticated internal data API for the isolated agent. The original v0.3
+  implementation included a workspace-file fallback; it was removed during the
+  v0.6.0 review because no trusted sidecar producer exists. Current issue/PR
+  tools fail closed when the data service is unavailable.
 - Workspace context version 3, which forces a one-time re-preparation and
   activity synchronization for existing projects.
 - Conversation rendering: sanitized GitHub-flavored Markdown, language-labeled

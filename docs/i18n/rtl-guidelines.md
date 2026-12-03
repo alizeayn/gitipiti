@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed guidelines for review |
-| Stage | Stage 0 |
+| Status | EN/FA baseline implemented; broader routing and automated checks remain planned |
+| Stage | v0.6.0 demo baseline |
 | Locales | English (`en`, LTR), Persian (`fa`, RTL) |
 | Related | [`spec.md`](../../spec.md) §14; [`mobile-ux.md`](../ui/mobile-ux.md) |
 
@@ -77,6 +77,10 @@ Code:
 ---
 
 ## 3. Locale routing and persistence
+
+The locale-prefixed `next-intl` routing below is a target proposal, not the
+current cookie-based locale implementation; see the [development setup](../development/setup.md)
+and [implementation status](../architecture/implementation-status.md).
 
 - Routes: `/en/...` and `/fa/...`.
 - `next-intl` middleware; server-rendered `lang`/`dir` to avoid a flash.

@@ -8,6 +8,7 @@ live outside this directory in `reports/` and are intentionally not published.
 
 | Document | Purpose |
 |---|---|
+| [`product/vision-and-roadmap.md`](product/vision-and-roadmap.md) | Product assessment, refined vision, capability gaps, open-source readiness, and prioritized roadmap. |
 | [`../spec.md`](../spec.md) | Living product and technical specification. |
 | [`../AGENT.md`](../AGENT.md) | Engineering standards, workflow, and non-negotiables. |
 | [`architecture/overview.md`](architecture/overview.md) | System context, components, boundaries, data flows. |

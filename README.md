@@ -3,11 +3,13 @@
 > A personal GitHub intelligence and open-source contribution workbench.
 > Working name; branding is not final.
 
-Gitipiti watches GitHub trends, builds evidence-backed profiles of interesting
-repositories, and provides a project-scoped chat that can inspect the real
-source code, issues, and pull requests. Over time it learns which projects are
-worth your attention and helps you find places where a contribution would
-actually matter.
+Gitipiti collects candidates from GitHub Trending, Explore, Search, and manual
+repository intake into a personal catalog. It generates bilingual first-pass
+profiles and provides project-scoped chat grounded in a read-only source
+snapshot and synchronized issue/PR metadata. The longer-term goal is to help
+developers understand how projects evolve and find a thoughtful way to
+contribute; evidence-linked profiles, deeper community history, and actionable
+contribution discovery remain active product gaps.
 
 ## Status
 
@@ -127,6 +129,7 @@ See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
 - [Mobile UX guidelines](docs/ui/mobile-ux.md)
 - [Deployment and operations](docs/operations/deployment.md)
 - [Implementation status](docs/architecture/implementation-status.md)
+- [Product assessment and roadmap](docs/product/vision-and-roadmap.md)
 
 ## Development
 

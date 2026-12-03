@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | Status | Implemented subset; target architecture for review |
-| Stage | Stage 5 |
+| Stage | v0.6.0 demo baseline |
 | Related | [`spec.md`](../../spec.md), [ADRs](decisions/), [implementation status](implementation-status.md), [background processing](background-processing.md), [LLM configuration](llm-configuration.md), [deployment](../operations/deployment.md) |
 
 This document describes the intended system shape at a level that should remain
 stable across implementation stages. Details of individual modules will be added
 as they are built.
 
-> **Current implementation:** the Stage 5 demo implements a working subset
+> **Current implementation:** the v0.6.0 demo implements a working subset
 > (custom auth, raw SQL schema, priority task lanes, isolated Pi Agent,
 > cached source snapshots, synchronized activity, asynchronous multi-source
 > discovery, explainable recommendations, recent-first ordering, and parallel

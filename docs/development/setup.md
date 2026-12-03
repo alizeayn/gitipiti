@@ -2,12 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Stage 5 demo; evolving |
+| Status | v0.6.0 demo; evolving |
 | Related | [`AGENT.md`](../../AGENT.md), [`spec.md`](../../spec.md), [`deployment.md`](../operations/deployment.md) |
 
 This document describes the currently implemented demo, not only the target
-architecture. Known deviations from the long-term specification are listed at the
-end and in the Stage 1 report.
+architecture. Current implementation gaps and product priorities are listed at
+the end, in the [implementation status](../architecture/implementation-status.md),
+and in the [product roadmap](../product/vision-and-roadmap.md).
 
 ---
 
@@ -125,8 +126,10 @@ curl -X POST http://localhost:3000/api/discovery \
   -H 'Cookie: gitipiti_session=<session>'
 ```
 
-The worker processes one summary or workspace task at a time (`mimo-v2.6-flash`,
-bilingual English/Persian). The UI polls and fills in summaries progressively.
+The worker uses configurable summary and workspace concurrency (defaults are two
+lanes each; `SUMMARY_CONCURRENCY` and `WORKSPACE_CONCURRENCY`) with
+`mimo-v2.6-flash` and bilingual English/Persian summaries. The UI polls and
+fills in summaries progressively.
 Open `/chat` for the chat landing page, or `/chat/<project-id>` for a project
 conversation. When a project chat is opened for the first time, the worker
 prepares a shallow public clone, exports a sanitized source snapshot, and syncs
@@ -207,20 +210,20 @@ defined in [`compose.yaml`](../../compose.yaml). The agent receives
 
 ## 8. Current implementation deviations
 
-These are intentional for the current demo and are tracked in the report:
+These are deliberate demo shortcuts; the current product assessment and implementation-status document track their priority:
 
 | Area | Demo | Target |
 |---|---|---|
 | Auth | Single-owner password, signed HttpOnly cookie, scrypt hash | Better Auth with DB sessions, optional GitHub OAuth |
 | ORM/migrations | Raw SQL schema created idempotently at startup | Drizzle schema + reviewed migrations |
 | Queue | `processing_tasks` + `FOR UPDATE SKIP LOCKED` worker | pg-boss execution + durable task projection |
-| Discovery | Async Trending/Explore/topic Search with bounded worker metadata concurrency and summary budget | Scheduled incremental sync with rate-limit governor and historical snapshots |
+| Discovery | Async Trending + Explore + rising/fresh/new/topic Search with bounded worker metadata concurrency and summary budget | Scheduled incremental sync with rate-limit governor and historical snapshots |
 | Recommendations | Explainable feature scorer with explicit exploration | Optional learned ranker behind the same explanation contract |
 | Pi Agent | Isolated container with read-only workspace tools and an authenticated activity data API | Per-project ephemeral sandboxes for private/multi-user use |
-| Discovery sources | GitHub Trending + Search fallback | Trending + Explore + Search with full snapshots |
+| Historical discovery | Per-run candidate/source observations; no historical star series yet | Dated snapshots and comparable velocity signals |
 | i18n | Cookie-based EN/FA with explicit direction | next-intl routing, catalogs, full test suite |
-| PWA | Manifest/icon only | Serwist service worker, offline shell |
-| Tests | 52 unit tests + HTTP/chat/discovery smoke | Integration/E2E/visual/agent evals |
+| PWA | Standalone manifest, service-worker static/navigation fallback, safe areas; offline edge cases remain | Hardened install/update/offline flow and broader E2E coverage |
+| Tests | 57 unit tests (14 files) plus HTTP/chat/discovery smoke scripts | Integration/E2E/visual/accessibility/agent evals |
 
 Do not treat the demo shortcuts as the final architecture; the target remains
 [`spec.md`](../../spec.md).
