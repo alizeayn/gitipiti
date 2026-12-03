@@ -30,6 +30,8 @@ export function SettingsForm({
   const [model, setModel] = useState(initialSettings.model);
   const [discoveryModel, setDiscoveryModel] = useState(initialSettings.discoveryModel);
   const [agentModel, setAgentModel] = useState(initialSettings.agentModel);
+  const [summaryMode, setSummaryMode] = useState(initialSettings.summaryMode);
+  const [monthlySummaryLimit, setMonthlySummaryLimit] = useState(initialSettings.monthlySummaryLimit);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
@@ -46,6 +48,8 @@ export function SettingsForm({
           model,
           discoveryModel,
           agentModel,
+          summaryMode,
+          monthlySummaryLimit,
         }),
       });
       const data = (await response.json()) as LlmSettingsView & { error?: { code?: string; message?: string } };
@@ -57,6 +61,8 @@ export function SettingsForm({
         return;
       }
       setSettings(data);
+      setSummaryMode(data.summaryMode);
+      setMonthlySummaryLimit(data.monthlySummaryLimit);
       setApiKey("");
       setShowKey(false);
       setToast({ kind: "success", message: apiKey.trim() ? t(locale, "settingsKeyUpdated") : t(locale, "settingsModelsUpdated") });
@@ -182,6 +188,25 @@ export function SettingsForm({
         <p className="hint mt-3">
           MiMo V2.6 Flash is the default for discovery summaries and the Pi Agent. Agent thinking level is fixed at medium in this demo.
         </p>
+      </section>
+
+      <section className="surface mt-4 p-4 md:p-5">
+        <h2 className="text-sm font-semibold">{t(locale, "summaryGeneration")}</h2>
+        <p className="hint mt-1">{t(locale, "summaryGenerationHint")}</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="summary-mode">{t(locale, "summaryMode")}</label>
+            <select id="summary-mode" className="select" value={summaryMode} onChange={(event) => setSummaryMode(event.target.value as "manual" | "automatic")}>
+              <option value="manual">{t(locale, "summaryManualMode")}</option>
+              <option value="automatic">{t(locale, "summaryAutomaticMode")}</option>
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="summary-monthly-limit">{t(locale, "monthlySummaryLimit")}</label>
+            <input id="summary-monthly-limit" className="input" type="number" min={0} max={5000} step={1} value={monthlySummaryLimit} onChange={(event) => setMonthlySummaryLimit(Math.max(0, Math.min(5000, Number(event.target.value) || 0)))} />
+            <p className="hint mt-1">{t(locale, "monthlySummaryUsage")}: {settings.monthlySummaryUsed} / {monthlySummaryLimit}; {t(locale, "monthlySummaryReserved")}: {settings.monthlySummaryReserved}; {t(locale, "summaryTokensUsed")}: {settings.monthlySummaryTokens}</p>
+          </div>
+        </div>
       </section>
 
       <div className="mt-4 flex justify-end">

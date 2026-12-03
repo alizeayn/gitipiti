@@ -34,11 +34,12 @@ export async function GET(
     threadId: thread.id,
     messages,
     workspace: {
-      status: workspace?.status === "ready" && (workspace.context_version ?? 0) < 3
+      status: workspace?.status === "ready" && (workspace.context_version ?? 0) < 4
         ? "missing"
         : workspace?.status ?? "missing",
       path: workspace?.path ?? null,
       error: workspace?.error ?? null,
+      excludedPaths: workspace?.excluded_paths ?? [],
     },
   });
 }
@@ -67,7 +68,7 @@ export async function POST(
       { status: 409 },
     );
   }
-  if (workspace?.status !== "ready" || !workspace.path || (workspace.context_version ?? 0) < 3) {
+  if (workspace?.status !== "ready" || !workspace.path || (workspace.context_version ?? 0) < 4) {
     await enqueueWorkspace(project.id, project.pushedAt);
     return NextResponse.json(
       { status: "preparing", workspaceStatus: workspace?.status ?? "missing" },
@@ -110,7 +111,7 @@ export async function POST(
         model,
         thinkingLevel: process.env.LLM_AGENT_THINKING_LEVEL || "medium",
         apiKey,
-        systemPrompt: buildSystemPrompt(project, locale),
+        systemPrompt: buildSystemPrompt(project, locale, workspace.excluded_paths ?? []),
         message: `${locale === "fa"
           ? "پاسخ را به فارسی بده؛ کد، مسیرها و نام‌های فنی را انگلیسی نگه دار."
           : "Answer in English; keep code, paths, and technical identifiers in English."}\n\n${message}`,

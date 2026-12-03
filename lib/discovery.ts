@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { query } from "./db";
 import { discoveryConfig, mapWithConcurrency, pickDiscoveryTopics, type DiscoveryConfig } from "./discovery-config";
 import {
@@ -15,7 +16,9 @@ import {
 import { parseGitHubRepositoryUrl } from "./github-url";
 import { refreshRecommendationScores } from "./recommendation-store";
 import { currentOwnerKey } from "./owner";
-import { needsInitialSummary } from "./summary-meta";
+import { getSummaryGenerationPolicy, getSummaryGenerationUsage } from "./summary-policy";
+import { isSummaryReusable, needsInitialSummary } from "./summary-meta";
+import { SUMMARY_PROMPT_VERSION, SUMMARY_SCHEMA_VERSION } from "./summary";
 import type { DiscoveryRunView } from "./types";
 
 type RunRow = {
@@ -175,10 +178,10 @@ async function upsertProject(candidate: TrendingCandidate, metadata: RepoMetadat
   const result = await query<UpsertedRow>(
     `INSERT INTO projects
       (github_id, full_name, owner, name, html_url, description, language,
-       stars, forks, topics, default_branch, pushed_at, github_created_at,
+       stars, forks, github_size_kb, topics, default_branch, pushed_at, github_created_at,
        github_updated_at, metadata_checked_at, trend_rank, stars_gained,
        source, sources, is_manual, last_discovered_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now(),$15,$16,$17,$18::text[],$19,now())
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now(),$16,$17,$18,$19::text[],$20,now())
      ON CONFLICT (github_id) DO UPDATE SET
        full_name = EXCLUDED.full_name,
        owner = EXCLUDED.owner,
@@ -188,6 +191,7 @@ async function upsertProject(candidate: TrendingCandidate, metadata: RepoMetadat
        language = EXCLUDED.language,
        stars = EXCLUDED.stars,
        forks = EXCLUDED.forks,
+       github_size_kb = COALESCE(EXCLUDED.github_size_kb, projects.github_size_kb),
        topics = EXCLUDED.topics,
        default_branch = EXCLUDED.default_branch,
        pushed_at = COALESCE(EXCLUDED.pushed_at, projects.pushed_at),
@@ -212,6 +216,7 @@ async function upsertProject(candidate: TrendingCandidate, metadata: RepoMetadat
       metadata.language,
       metadata.stars,
       metadata.forks,
+      metadata.sizeKb,
       metadata.topics,
       metadata.defaultBranch,
       metadata.pushedAt,
@@ -231,10 +236,10 @@ export async function refreshProjectMetadata(metadata: RepoMetadata): Promise<Up
   const result = await query<UpsertedRow>(
     `UPDATE projects SET
        full_name = $2, owner = $3, name = $4, html_url = $5,
-       description = $6, language = $7, stars = $8, forks = $9,
-       topics = $10, default_branch = $11, pushed_at = $12,
-       github_created_at = COALESCE($13, github_created_at),
-       github_updated_at = COALESCE($14, github_updated_at),
+       description = $6, language = $7, stars = $8, forks = $9, github_size_kb = $10,
+       topics = $11, default_branch = $12, pushed_at = $13,
+       github_created_at = COALESCE($14, github_created_at),
+       github_updated_at = COALESCE($15, github_updated_at),
        metadata_checked_at = now(), updated_at = now()
      WHERE github_id = $1
      RETURNING id, false AS inserted, summary_status, summary_generated_at, summary_sections, pushed_at`,
@@ -248,6 +253,7 @@ export async function refreshProjectMetadata(metadata: RepoMetadata): Promise<Up
       metadata.language,
       metadata.stars,
       metadata.forks,
+      metadata.sizeKb,
       metadata.topics,
       metadata.defaultBranch,
       metadata.pushedAt,
@@ -292,8 +298,17 @@ async function queueSummary(row: UpsertedRow, priority: number, ownerKey = curre
 }
 
 async function queueSummaries(rows: UpsertedRow[], config: DiscoveryConfig, ownerKey = currentOwnerKey()): Promise<{ queued: number; deferred: number }> {
-  const pending = await summaryBacklog();
-  let budget = Math.max(0, Math.min(config.summaryBudget, config.maxPendingSummaries - pending));
+  const [pending, usage, ownerPending] = await Promise.all([
+    summaryBacklog(),
+    getSummaryGenerationUsage(ownerKey),
+    query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM processing_tasks
+       WHERE task_type = 'summary' AND status = 'pending' AND payload->>'ownerKey' = $1`,
+      [ownerKey],
+    ),
+  ]);
+  const monthlyRemaining = Math.max(0, usage.limit - usage.usedTasks - Number(ownerPending.rows[0]?.count ?? 0));
+  let budget = Math.max(0, Math.min(config.summaryBudget, config.maxPendingSummaries - pending, monthlyRemaining));
   let queued = 0;
   let deferred = 0;
   if (budget <= 0) {
@@ -505,7 +520,12 @@ export async function runDiscoveryTask(payload: { runId?: string; ownerKey?: str
     );
     const allChangedRows = [...upserted, ...refreshedRows];
     await refreshRecommendationScores();
-    const { queued, deferred } = await queueSummaries(allChangedRows, config, payload.ownerKey ?? currentOwnerKey());
+    const ownerKey = payload.ownerKey ?? currentOwnerKey();
+    const policy = await getSummaryGenerationPolicy(ownerKey);
+    const needsGeneration = allChangedRows.filter(needsSummary).length;
+    const { queued, deferred } = policy.mode === "automatic"
+      ? await queueSummaries(allChangedRows, config, ownerKey)
+      : { queued: 0, deferred: needsGeneration };
     const status: DiscoveryRunView["status"] = errors.length ? (upserted.length ? "partial" : "failed") : "succeeded";
     await query(
       `UPDATE discovery_runs
@@ -557,7 +577,9 @@ export async function runManualDiscoveryTask(payload: ManualPayload): Promise<vo
       [payload.runId, project.id, isNew],
     );
     await refreshRecommendationScores();
-    const queued = await queueSummary(project, 100, payload.ownerKey ?? currentOwnerKey());
+    const ownerKey = payload.ownerKey ?? currentOwnerKey();
+    const policy = await getSummaryGenerationPolicy(ownerKey);
+    const queued = policy.mode === "automatic" ? await queueSummary(project, 100, ownerKey) : false;
     await query(
       `UPDATE discovery_runs
        SET status = 'succeeded', fetched = 1, upserted = 1, added = $2, queued = $3,
@@ -574,24 +596,178 @@ export async function runManualDiscoveryTask(payload: ManualPayload): Promise<vo
   }
 }
 
-export async function requeueSummary(projectId: string, ownerKey = currentOwnerKey()): Promise<boolean> {
-  const result = await query<{ id: string }>("SELECT id FROM projects WHERE id = $1", [projectId]);
-  if (!result.rows[0]) return false;
-  const active = await query(
-    "SELECT id FROM processing_tasks WHERE project_id = $1 AND task_type = 'summary' AND status IN ('pending', 'running') LIMIT 1",
+export type SummaryRequestResult = {
+  status: "cached" | "queued" | "in_progress" | "blocked";
+  reason?: "budget" | "provider";
+};
+
+export type SummaryBatchRequestResult = {
+  requested: number;
+  cached: number;
+  inProgress: number;
+  eligible: number;
+  queued: number;
+  deferred: number;
+  monthlyUsed: number;
+  monthlyLimit: number;
+};
+
+function currentSummaryPredicate(promptParam: string, schemaParam: string): string {
+  return `(
+    p.summary_sections IS NOT NULL AND p.summary_status = 'ready'
+    AND (p.summary_prompt_version IS NULL OR p.summary_prompt_version = ${promptParam})
+    AND (p.summary_schema_version IS NULL OR p.summary_schema_version = ${schemaParam})
+    AND (
+      (p.summary_source_pushed_at IS NOT NULL AND (p.pushed_at IS NULL OR p.pushed_at <= p.summary_source_pushed_at))
+      OR (p.summary_source_pushed_at IS NULL AND (p.pushed_at IS NULL OR p.summary_generated_at >= p.pushed_at))
+    )
+  )`;
+}
+
+export async function requestSummaryBatch(options: {
+  projectIds?: string[];
+  allMissing?: boolean;
+  ownerKey?: string;
+}): Promise<SummaryBatchRequestResult> {
+  const ownerKey = options.ownerKey ?? currentOwnerKey();
+  if (!options.allMissing && !options.projectIds?.length) throw new Error("Select projects or request all missing summaries");
+  const projectIds = options.allMissing ? null : [...new Set(options.projectIds ?? [])];
+  const predicateForCount = currentSummaryPredicate("$2", "$3");
+  const selected = await query<{ requested: string; cached: string; in_progress: string; eligible: string }>(
+    `SELECT count(*)::text AS requested,
+            count(*) FILTER (WHERE ${predicateForCount})::text AS cached,
+            count(*) FILTER (WHERE NOT ${predicateForCount} AND EXISTS (
+              SELECT 1 FROM processing_tasks t WHERE t.project_id = p.id AND t.task_type = 'summary'
+                AND t.status IN ('pending', 'running', 'blocked')
+            ))::text AS in_progress,
+            count(*) FILTER (WHERE NOT ${predicateForCount} AND NOT EXISTS (
+              SELECT 1 FROM processing_tasks t WHERE t.project_id = p.id AND t.task_type = 'summary'
+                AND t.status IN ('pending', 'running', 'blocked')
+            ))::text AS eligible
+     FROM projects p
+     WHERE ($1::uuid[] IS NULL OR p.id = ANY($1::uuid[]))`,
+    [projectIds, SUMMARY_PROMPT_VERSION, SUMMARY_SCHEMA_VERSION],
+  );
+  const row = selected.rows[0];
+  const requested = Number(row?.requested ?? 0);
+  const cached = Number(row?.cached ?? 0);
+  const inProgress = Number(row?.in_progress ?? 0);
+  const eligible = Number(row?.eligible ?? 0);
+  const [usage, backlog, ownerPending] = await Promise.all([
+    getSummaryGenerationUsage(ownerKey),
+    summaryBacklog(),
+    query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM processing_tasks
+       WHERE task_type = 'summary' AND status = 'pending' AND payload->>'ownerKey' = $1`,
+      [ownerKey],
+    ),
+  ]);
+  const monthlyRemaining = Math.max(0, usage.limit - usage.usedTasks - Number(ownerPending.rows[0]?.count ?? 0));
+  const queueRemaining = Math.max(0, discoveryConfig().maxPendingSummaries - backlog);
+  const slots = Math.min(eligible, monthlyRemaining, queueRemaining);
+  let queued = 0;
+
+  if (slots > 0) {
+    const batchId = randomUUID();
+    const predicateForInsert = currentSummaryPredicate("$3", "$6");
+    const result = await query<{ project_id: string }>(
+      `WITH candidates AS (
+         SELECT p.id
+         FROM projects p
+         WHERE ($1::uuid[] IS NULL OR p.id = ANY($1::uuid[]))
+           AND NOT ${predicateForInsert}
+           AND NOT EXISTS (
+             SELECT 1 FROM processing_tasks t WHERE t.project_id = p.id AND t.task_type = 'summary'
+               AND t.status IN ('pending', 'running', 'blocked')
+           )
+         ORDER BY p.recommendation_score DESC, p.discovered_at DESC, p.id
+         LIMIT $4
+       ), inserted AS (
+         INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority, payload)
+         SELECT id, 'summary', 'summary:batch:' || $5::text || ':' || id::text,
+                150, jsonb_build_object('ownerKey', $2::text, 'source', 'manual')
+         FROM candidates
+         ON CONFLICT DO NOTHING
+         RETURNING project_id
+       )
+       UPDATE projects p SET summary_status = 'queued', summary_error = NULL
+       WHERE p.id IN (SELECT project_id FROM inserted)
+       RETURNING p.id AS project_id`,
+      [projectIds, ownerKey, SUMMARY_PROMPT_VERSION, slots, batchId, SUMMARY_SCHEMA_VERSION],
+    );
+    queued = result.rowCount ?? 0;
+  }
+
+  return {
+    requested,
+    cached,
+    inProgress,
+    eligible,
+    queued,
+    deferred: Math.max(0, eligible - queued),
+    monthlyUsed: usage.usedTasks,
+    monthlyLimit: usage.limit,
+  };
+}
+
+export async function requeueSummary(projectId: string, ownerKey = currentOwnerKey()): Promise<SummaryRequestResult | null> {
+  const result = await query<{
+    id: string;
+    summary_status: string;
+    summary_sections: unknown | null;
+    summary_generated_at: Date | string | null;
+    summary_source_pushed_at: Date | string | null;
+    summary_prompt_version: string | null;
+    summary_schema_version: string | null;
+    pushed_at: Date | string | null;
+  }>(
+    "SELECT id, summary_status, summary_sections, summary_generated_at, summary_source_pushed_at, summary_prompt_version, summary_schema_version, pushed_at FROM projects WHERE id = $1",
     [projectId],
   );
-  if (active.rows[0]) return true; // Already funded and in flight; do not duplicate.
+  const project = result.rows[0];
+  if (!project) return null;
+
+  const hasSummary = Boolean(project.summary_sections && project.summary_generated_at);
+  if (project.summary_status === "ready" && isSummaryReusable({
+    hasSummary,
+    generatedAt: project.summary_generated_at,
+    pushedAt: project.pushed_at,
+    sourcePushedAt: project.summary_source_pushed_at,
+    promptVersion: project.summary_prompt_version,
+    schemaVersion: project.summary_schema_version,
+    expectedPromptVersion: SUMMARY_PROMPT_VERSION,
+    expectedSchemaVersion: SUMMARY_SCHEMA_VERSION,
+  })) return { status: "cached" };
+
+  const active = await query<{ status: string; last_error: string | null }>(
+    `SELECT status, last_error FROM processing_tasks
+     WHERE project_id = $1 AND task_type = 'summary'
+       AND status IN ('pending', 'running', 'blocked')
+     ORDER BY created_at DESC LIMIT 1`,
+    [projectId],
+  );
+  if (active.rows[0]) {
+    if (active.rows[0].status === "blocked") {
+      return { status: "blocked", reason: active.rows[0].last_error?.startsWith("summary_budget:") ? "budget" : "provider" };
+    }
+    return { status: "in_progress" };
+  }
+
+  const usage = await getSummaryGenerationUsage(ownerKey);
+  if (usage.usedTasks >= usage.limit) return { status: "blocked", reason: "budget" };
+
   const dedupKey = `summary:${projectId}:manual:${Date.now()}`;
-  await query(
+  const inserted = await query<{ id: string }>(
     `INSERT INTO processing_tasks (project_id, task_type, dedup_key, priority, payload)
      VALUES ($1, 'summary', $2, 80, $3::jsonb)
-     ON CONFLICT DO NOTHING`,
-    [projectId, dedupKey, JSON.stringify({ ownerKey, force: true, source: "manual" })],
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
+    [projectId, dedupKey, JSON.stringify({ ownerKey, source: "manual" })],
   );
+  if (!inserted.rows[0]) return { status: "in_progress" };
   await query(
     `UPDATE projects SET summary_status = 'queued', summary_error = NULL WHERE id = $1`,
     [projectId],
   );
-  return true;
+  return { status: "queued" };
 }

@@ -1,16 +1,17 @@
 import { existsSync } from "node:fs";
 import { getPool, ensureSchema } from "../lib/db";
-import { fetchReadme, fetchTopLevelPaths } from "../lib/github";
-import { generateSummary } from "../lib/summary";
-import { getModelForPurpose } from "../lib/settings";
-import { prepareWorkspace, WorkspaceError } from "../lib/workspace";
+import { fetchGitHubRateLimit, fetchReadme, fetchRepoHead, fetchRepoMetadata, fetchTopLevelPaths } from "../lib/github";
+import { generateSummary, SUMMARY_PROMPT_VERSION, SUMMARY_SCHEMA_VERSION, summaryInputHash } from "../lib/summary";
+import { getLlmSettingsView, getModelForPurpose } from "../lib/settings";
+import { prepareWorkspace, pruneWorkspaceVolume, WorkspaceError } from "../lib/workspace";
 import { syncRepositoryActivity } from "../lib/repo-data";
 import { refreshProjectMetadata, runDiscoveryTask, runManualDiscoveryTask } from "../lib/discovery";
-import { fetchGitHubRateLimit, fetchRepoMetadata } from "../lib/github";
 import { mapWithConcurrency } from "../lib/discovery-config";
 import { refreshRecommendationScores } from "../lib/recommendation-store";
 import { currentOwnerKey } from "../lib/owner";
-import { isSummaryOutdated } from "../lib/summary-meta";
+import { isSummaryOutdated, isSummaryReusable } from "../lib/summary-meta";
+import { findReusableSummaryVersion, reuseCachedSummary } from "../lib/summary-cache";
+import { finishSummaryGeneration, getSummaryGenerationPolicy, getSummaryGenerationUsage, reserveSummaryGeneration, SummaryBudgetError } from "../lib/summary-policy";
 import { LlmError } from "../lib/llm";
 import type { Project } from "../lib/types";
 
@@ -109,6 +110,7 @@ async function loadProject(id: string): Promise<Project | null> {
     language: row.language,
     stars: row.stars,
     forks: row.forks,
+    githubSizeKb: row.github_size_kb ?? null,
     topics: row.topics ?? [],
     defaultBranch: row.default_branch,
     pushedAt: row.pushed_at?.toISOString?.() ?? row.pushed_at,
@@ -130,7 +132,12 @@ async function loadProject(id: string): Promise<Project | null> {
     summaryModel: row.summary_model,
     summarySections: row.summary_sections,
     summaryGeneratedAt: row.summary_generated_at?.toISOString?.() ?? row.summary_generated_at,
-    summaryOutdated: isSummaryOutdated({ hasSummary: Boolean(row.summary_sections), generatedAt: row.summary_generated_at, pushedAt: row.pushed_at }),
+    summaryRevision: row.summary_revision ?? null,
+    summarySourcePushedAt: row.summary_source_pushed_at?.toISOString?.() ?? row.summary_source_pushed_at ?? null,
+    summaryInputHash: row.summary_input_hash ?? null,
+    summaryPromptVersion: row.summary_prompt_version ?? null,
+    summarySchemaVersion: row.summary_schema_version ?? null,
+    summaryOutdated: isSummaryOutdated({ hasSummary: Boolean(row.summary_sections), generatedAt: row.summary_generated_at, pushedAt: row.pushed_at, sourcePushedAt: row.summary_source_pushed_at }),
     summaryError: row.summary_error,
     feedback: row.feedback,
     saved: false,
@@ -148,14 +155,14 @@ async function processTask(task: TaskRow) {
   log("task.started", { taskId: task.id, projectId: task.project_id, type: task.task_type, attempt: task.attempts });
 
   if (task.task_type === "discovery") {
-    await runDiscoveryTask(task.payload as { runId?: string });
+    await runDiscoveryTask(task.payload as { runId?: string; ownerKey?: string });
     await completeTask(task.id);
     log("discovery.succeeded", { taskId: task.id });
     return;
   }
 
   if (task.task_type === "manual") {
-    await runManualDiscoveryTask(task.payload as { runId?: string; fullName?: string; url?: string });
+    await runManualDiscoveryTask(task.payload as { runId?: string; fullName?: string; url?: string; ownerKey?: string });
     await completeTask(task.id);
     log("manual.succeeded", { taskId: task.id });
     return;
@@ -187,27 +194,72 @@ async function processTask(task: TaskRow) {
     return;
   }
 
-  await getPool().query(
-    `UPDATE projects SET summary_status = 'processing' WHERE id = $1`,
-    [task.project_id],
-  );
+  const ownerKey = typeof task.payload?.ownerKey === "string" ? task.payload.ownerKey : currentOwnerKey();
+  const summaryPolicy = await getSummaryGenerationPolicy(ownerKey);
+  const taskSource = typeof task.payload?.source === "string" ? task.payload.source : "backfill";
+  if (summaryPolicy.mode === "manual" && taskSource !== "manual") {
+    await getPool().query(
+      `UPDATE processing_tasks SET status = 'cancelled', finished_at = now(), lease_until = NULL,
+         last_error = 'automatic summary mode is disabled' WHERE id = $1`,
+      [task.id],
+    );
+    await getPool().query(
+      `UPDATE projects SET summary_status = CASE WHEN summary_sections IS NOT NULL THEN 'ready' ELSE 'pending' END,
+         summary_error = NULL
+       WHERE id = $1 AND summary_status = 'queued'`,
+      [task.project_id],
+    );
+    log("summary.cancelled_by_policy", { taskId: task.id, projectId: task.project_id });
+    return;
+  }
+  if (project.summaryStatus === "ready" && isSummaryReusable({
+    hasSummary: Boolean(project.summarySections),
+    generatedAt: project.summaryGeneratedAt,
+    pushedAt: project.pushedAt,
+    sourcePushedAt: project.summarySourcePushedAt,
+    promptVersion: project.summaryPromptVersion,
+    schemaVersion: project.summarySchemaVersion,
+    expectedPromptVersion: SUMMARY_PROMPT_VERSION,
+    expectedSchemaVersion: SUMMARY_SCHEMA_VERSION,
+  })) {
+    await completeTask(task.id);
+    log("summary.cache_hit", { taskId: task.id, projectId: task.project_id, cache: "current_project" });
+    return;
+  }
 
-  const [readme, paths] = await Promise.all([
+  const [readme, paths, head] = await Promise.all([
     fetchReadme(project.fullName).catch((error) => {
       log("readme.error", { project: project.fullName, error: String(error) });
       return null;
     }),
     fetchTopLevelPaths(project.fullName).catch(() => []),
+    fetchRepoHead(project.fullName, project.defaultBranch).catch(() => null),
   ]);
+  const revision = head ?? project.pushedAt ?? project.githubUpdatedAt ?? "unknown";
+  const revisionKind = head ? "commit" : project.pushedAt || project.githubUpdatedAt ? "pushed_at" : "legacy";
+  const inputHash = summaryInputHash(project, readme, paths);
+  const cached = await findReusableSummaryVersion({ projectId: project.id, revision, inputHash });
+  if (cached) {
+    await reuseCachedSummary({ projectId: project.id, cached });
+    await finishSummaryGeneration(task.id, "completed");
+    await completeTask(task.id);
+    await refreshRecommendationScores(ownerKey);
+    log("summary.cache_hit", { taskId: task.id, projectId: task.project_id, cache: "version", revision });
+    return;
+  }
 
-  const ownerKey = typeof task.payload?.ownerKey === "string" ? task.payload.ownerKey : currentOwnerKey();
+  const settings = await getLlmSettingsView(ownerKey);
+  if (settings.keySource === "missing") throw new LlmError("missing_key", "No API key is configured for this account");
+  if (!await reserveSummaryGeneration(task.id, project.id, ownerKey)) throw new SummaryBudgetError();
   const model = await getModelForPurpose("summary", ownerKey);
+  await getPool().query(`UPDATE projects SET summary_status = 'processing' WHERE id = $1`, [task.project_id]);
   const summary = await generateSummary({
     project,
     readme,
     paths,
     model,
     ownerKey,
+    taskId: task.id,
     onPartial: async (partial) => {
       await getPool().query(
         `UPDATE projects
@@ -220,29 +272,43 @@ async function processTask(task: TaskRow) {
     },
   });
 
-  const revision = project.pushedAt ?? project.githubUpdatedAt ?? "unknown";
-  await getPool().query(
-    `UPDATE projects
-     SET summary_status = 'ready', summary_model = $2, summary_revision = $3,
-         summary_generated_by = $4, summary_sections = $5::jsonb,
-         summary_generated_at = now(), summary_error = NULL
-     WHERE id = $1`,
-    [task.project_id, model, revision, ownerKey, JSON.stringify(summary)],
+  const version = await getPool().query<{ id: string }>(
+    `INSERT INTO summary_versions
+       (project_id, revision, revision_kind, input_hash, prompt_version, schema_version,
+        model, generated_by, source, sections)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
+    [task.project_id, revision, revisionKind, inputHash, SUMMARY_PROMPT_VERSION, SUMMARY_SCHEMA_VERSION,
+      model, ownerKey, task.payload?.source === "manual" ? "manual" : "discovery", JSON.stringify(summary)],
   );
-  await getPool().query(
-    `INSERT INTO summary_versions (project_id, revision, model, generated_by, source, sections)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-    [task.project_id, revision, model, ownerKey, task.payload?.force ? "manual" : "discovery", JSON.stringify(summary)],
-  );
+  if (!version.rows[0]) {
+    const raced = await findReusableSummaryVersion({ projectId: project.id, revision, inputHash });
+    if (!raced) throw new Error("Summary cache key conflicted without a reusable version");
+    await reuseCachedSummary({ projectId: project.id, cached: raced });
+  } else {
+    await getPool().query(
+      `UPDATE projects
+       SET summary_status = 'ready', summary_model = $2, summary_revision = $3,
+           summary_revision_kind = $4, summary_source_pushed_at = $5,
+           summary_input_hash = $6, summary_prompt_version = $7, summary_schema_version = $8,
+           summary_generated_by = $9, summary_sections = $10::jsonb,
+           summary_generated_at = now(), summary_error = NULL
+       WHERE id = $1`,
+      [task.project_id, model, revision, revisionKind, project.pushedAt, inputHash,
+        SUMMARY_PROMPT_VERSION, SUMMARY_SCHEMA_VERSION, ownerKey, JSON.stringify(summary)],
+    );
+  }
+  await finishSummaryGeneration(task.id, "completed");
   await completeTask(task.id);
   await refreshRecommendationScores(ownerKey);
-  log("task.succeeded", { taskId: task.id, projectId: task.project_id, model, ownerKey });
+  log("task.succeeded", { taskId: task.id, projectId: task.project_id, model, ownerKey, revision, inputHash });
 }
 
 async function failTask(task: TaskRow, error: unknown) {
-  const category = error instanceof LlmError ? error.category : error instanceof WorkspaceError ? error.code : "unknown";
+  const category = error instanceof SummaryBudgetError ? "summary_budget" : error instanceof LlmError ? error.category : error instanceof WorkspaceError ? error.code : "unknown";
   const message = error instanceof Error ? error.message : String(error);
-  const blocked = category === "auth_invalid" || category === "quota_exhausted" || category === "missing_key";
+  const blocked = category === "auth_invalid" || category === "quota_exhausted" || category === "missing_key" || category === "summary_budget";
   const permanent = category === "too_large" || category === "quota";
   const exhausted = permanent || task.attempts + 1 >= task.max_attempts;
   const nextStatus = blocked ? "blocked" : exhausted ? "failed" : "pending";
@@ -260,6 +326,7 @@ async function failTask(task: TaskRow, error: unknown) {
     );
   }
   if (task.project_id && task.task_type === "summary") {
+    await finishSummaryGeneration(task.id, "failed").catch(() => {});
     await getPool().query(
       `UPDATE projects SET summary_status = $2, summary_error = $3 WHERE id = $1`,
       [task.project_id, blocked ? "blocked" : exhausted ? "failed" : "queued", `${category}: ${message}`.slice(0, 1000)],
@@ -276,6 +343,18 @@ async function failTask(task: TaskRow, error: unknown) {
 }
 
 async function queuePendingSummaries(limit: number): Promise<number> {
+  const ownerKey = currentOwnerKey();
+  const [usage, pendingOwner] = await Promise.all([
+    getSummaryGenerationUsage(ownerKey),
+    getPool().query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM processing_tasks
+       WHERE task_type = 'summary' AND status = 'pending' AND payload->>'ownerKey' = $1`,
+      [ownerKey],
+    ),
+  ]);
+  const remaining = Math.max(0, usage.limit - usage.usedTasks - Number(pendingOwner.rows[0]?.count ?? 0));
+  const batchLimit = Math.min(limit, remaining);
+  if (batchLimit <= 0) return 0;
   const result = await getPool().query<{ project_id: string }>(
     `WITH candidates AS (
        SELECT p.id, p.pushed_at, p.recommendation_score
@@ -301,7 +380,7 @@ async function queuePendingSummaries(limit: number): Promise<number> {
      UPDATE projects SET summary_status = 'queued', summary_error = NULL
      WHERE id IN (SELECT project_id FROM inserted)
      RETURNING id AS project_id`,
-    [limit, currentOwnerKey()],
+    [batchLimit, ownerKey],
   );
   return result.rowCount ?? 0;
 }
@@ -312,6 +391,7 @@ async function summaryBackfillLoop() {
   const threshold = Math.min(Math.max(Number(process.env.SUMMARY_BACKFILL_THRESHOLD || 4), 1), 30);
   while (running) {
     try {
+      const policy = await getSummaryGenerationPolicy(currentOwnerKey());
       const state = await getPool().query<{ active: string; blocked: string }>(
         `SELECT
            count(*) FILTER (WHERE status IN ('pending', 'running'))::text AS active,
@@ -320,7 +400,7 @@ async function summaryBackfillLoop() {
       );
       const active = Number(state.rows[0]?.active ?? 0);
       const blocked = Number(state.rows[0]?.blocked ?? 0);
-      if (!blocked && active < threshold) {
+      if (policy.mode === "automatic" && !blocked && active < threshold) {
         const queued = await queuePendingSummaries(batch);
         if (queued) log("summary.backfill", { queued, active });
       }
@@ -412,6 +492,8 @@ async function runLoop(taskTypes: string[], label: string) {
 async function main() {
   await ensureSchema();
   await resetStuckTasks();
+  const pruned = await pruneWorkspaceVolume();
+  if (pruned) log("workspace.snapshots_pruned", { count: pruned, phase: "startup" });
   await refreshRecommendationScores();
   const summaryConcurrency = Math.min(Math.max(Number(process.env.SUMMARY_CONCURRENCY || 2), 1), 4);
   const workspaceConcurrency = Math.min(Math.max(Number(process.env.WORKSPACE_CONCURRENCY || 2), 1), 3);

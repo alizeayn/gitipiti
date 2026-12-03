@@ -4,19 +4,34 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.7.0] — 2026-12-03
 
 ### Added
 
+- Phase Zero foundations for the public/private platform model: unauthenticated repository previews, cursor-paginated discovery without the previous 500-row display cap, and a public preview endpoint that never exposes summaries or user state.
+- User-controlled summary generation with manual/automatic modes, monthly task limits, atomic reservations, and a shared monthly usage ledger.
+- Reusable summary cache keys based on the source revision, README/tree inputs, prompt/schema versions, and stable repository metadata; popularity counters intentionally do not invalidate reusable profiles.
+- Explicit current-vs-outdated summary handling, batch "summarize missing" requests, and project-level "generate summary" actions.
 - MIT license for the project's own source code and documentation.
+- Canonical project domain `gitipiti.alizeynali.ir` with Let's Encrypt TLS.
+
+### Changed
+
+- The discovery feed now uses server-side cursor pagination and returns only the requested page instead of transferring up to 500 full project records.
+- Public visitors see repository previews only; authentication is required for summaries, chats, saved items, keys, and AI usage.
+- Summary tasks reuse valid shared versions before touching an LLM key, and concurrent identical requests are deduplicated by the task and version indexes.
+- The agent workspace excludes nested `.repos` caches, prunes stale snapshots, and enforces a storage estimate before cloning.
+- Workspace context version is now 4; existing snapshots are revalidated and nested-cache snapshots are rebuilt.
 
 ### Fixed
 
 - Agent issue/PR tools now fail closed when the authenticated activity API is unavailable instead of treating files from the repository workspace as synchronized records.
+- `pingdotgg/t3code` workspace preparation no longer fails on a dead `.repos/alchemy-effect/.vscode/tsrs-tsdk/tsgo` symlink; directory sizing no longer follows symlinks.
+- Workspace preparation no longer exports hundreds of megabytes of nested repository checkouts or bypasses the total storage limit during concurrent preparation.
 
-### Changed
+### Removed
 
-- Removed release/commit agent tools until their data sources are wired and covered by tests.
+- Release/commit agent tools until their data sources are wired and covered by tests.
 
 ## [0.6.0] — 2026-12-03
 

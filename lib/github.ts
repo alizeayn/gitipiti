@@ -32,6 +32,7 @@ export type RepoMetadata = {
   language: string | null;
   stars: number;
   forks: number;
+  sizeKb: number;
   topics: string[];
   defaultBranch: string | null;
   pushedAt: string | null;
@@ -229,6 +230,7 @@ export async function fetchRepoMetadata(fullName: string): Promise<RepoMetadata>
     language: string | null;
     stargazers_count: number;
     forks_count: number;
+    size?: number;
     topics?: string[];
     default_branch?: string;
     pushed_at?: string | null;
@@ -249,6 +251,7 @@ export async function fetchRepoMetadata(fullName: string): Promise<RepoMetadata>
     language: repo.language,
     stars: repo.stargazers_count,
     forks: repo.forks_count,
+    sizeKb: repo.size ?? 0,
     topics: repo.topics ?? [],
     defaultBranch: repo.default_branch ?? null,
     pushedAt: repo.pushed_at ?? null,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Project, SummarySections } from "./types";
 import { openCodeChat, LlmError } from "./llm";
@@ -16,6 +17,9 @@ const summarySchema = z.object({
   architecture: localizedSchema,
   contribution: localizedSchema,
 });
+
+export const SUMMARY_PROMPT_VERSION = "summary-prompt-v1";
+export const SUMMARY_SCHEMA_VERSION = "summary-schema-v1";
 
 const SYSTEM_PROMPT = `You are a careful open-source repository analyst.
 You produce concise, evidence-based project profiles for a personal GitHub discovery tool.
@@ -80,8 +84,8 @@ function parseJson(text: string): unknown {
   }
 }
 
-function buildPrompt(project: Project, readme: string | null, paths: string[], keys: readonly string[], instruction: string) {
-  const metadata = {
+function summaryMetadata(project: Project) {
+  return {
     full_name: project.fullName,
     url: project.htmlUrl,
     description: project.description,
@@ -94,8 +98,33 @@ function buildPrompt(project: Project, readme: string | null, paths: string[], k
     trend_rank: project.trendRank,
     stars_gained_today: project.starsGained,
   };
+}
+
+function summaryCacheMetadata(project: Project) {
+  // Popularity and trending counters change constantly. They belong in the
+  // prompt, but must not invalidate an otherwise reusable repository profile.
+  return {
+    fullName: project.fullName,
+    description: project.description,
+    language: project.language,
+    topics: project.topics,
+  };
+}
+
+export function summaryInputHash(project: Project, readme: string | null, paths: string[]): string {
+  const canonicalInput = {
+    promptVersion: SUMMARY_PROMPT_VERSION,
+    schemaVersion: SUMMARY_SCHEMA_VERSION,
+    metadata: summaryCacheMetadata(project),
+    paths,
+    readme: readme ? readme.slice(0, 11_000) : null,
+  };
+  return createHash("sha256").update(JSON.stringify(canonicalInput)).digest("hex");
+}
+
+function buildPrompt(project: Project, readme: string | null, paths: string[], keys: readonly string[], instruction: string) {
   return `Repository metadata:
-${JSON.stringify(metadata, null, 2)}
+${JSON.stringify(summaryMetadata(project), null, 2)}
 
 Top-level files/directories:
 ${paths.length ? paths.join(", ") : "(not available)"}
@@ -115,6 +144,7 @@ export async function generateSummary(options: {
   paths: string[];
   model: string;
   ownerKey?: string;
+  taskId?: string;
   onPartial?: (sections: Partial<SummarySections>) => Promise<void> | void;
 }): Promise<SummarySections> {
   const parts = await Promise.all(SUMMARY_GROUPS.map(async (group) => {
@@ -142,6 +172,7 @@ export async function generateSummary(options: {
         purpose: "summary",
         projectId: options.project.id,
         ownerKey: options.ownerKey,
+        taskId: options.taskId,
       });
       try {
         const parsed = group.schema.parse(parseJson(content)) as Partial<SummarySections>;

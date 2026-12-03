@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS projects (
   language text,
   stars integer NOT NULL DEFAULT 0,
   forks integer NOT NULL DEFAULT 0,
+  github_size_kb integer,
   topics text[] NOT NULL DEFAULT '{}',
   default_branch text,
   pushed_at timestamptz,
@@ -30,6 +31,11 @@ CREATE TABLE IF NOT EXISTS projects (
   summary_status text NOT NULL DEFAULT 'pending',
   summary_model text,
   summary_revision text,
+  summary_revision_kind text NOT NULL DEFAULT 'legacy',
+  summary_source_pushed_at timestamptz,
+  summary_input_hash text,
+  summary_prompt_version text,
+  summary_schema_version text,
   summary_generated_by text,
   summary_sections jsonb,
   summary_generated_at timestamptz,
@@ -49,13 +55,27 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS recommendation_updated_at timestam
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS github_created_at timestamptz;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS github_updated_at timestamptz;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS metadata_checked_at timestamptz;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS github_size_kb integer;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_revision text;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_revision_kind text NOT NULL DEFAULT 'legacy';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_source_pushed_at timestamptz;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_input_hash text;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_prompt_version text;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_schema_version text;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS summary_generated_by text;
 UPDATE projects SET sources = ARRAY[source] WHERE cardinality(sources) = 0;
 CREATE INDEX IF NOT EXISTS projects_recommendation_idx
   ON projects (recommendation_score DESC, discovered_at DESC);
 CREATE INDEX IF NOT EXISTS projects_pushed_idx ON projects (pushed_at DESC NULLS LAST);
 CREATE INDEX IF NOT EXISTS projects_created_idx ON projects (github_created_at DESC NULLS LAST);
+CREATE INDEX IF NOT EXISTS projects_recent_cursor_idx
+  ON projects ((COALESCE(pushed_at, github_updated_at, discovered_at)) DESC, id DESC);
+CREATE INDEX IF NOT EXISTS projects_new_cursor_idx
+  ON projects ((COALESCE(github_created_at, 'epoch'::timestamptz)) DESC, discovered_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS projects_discovered_cursor_idx
+  ON projects (discovered_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS projects_recommended_cursor_idx
+  ON projects (recommendation_score DESC, discovered_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS projects_metadata_checked_idx ON projects (metadata_checked_at ASC NULLS FIRST);
 
 CREATE TABLE IF NOT EXISTS discovery_runs (
@@ -174,6 +194,7 @@ ON CONFLICT (owner_key, key) DO NOTHING;
 CREATE TABLE IF NOT EXISTS llm_calls (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id uuid REFERENCES projects(id) ON DELETE SET NULL,
+  task_id uuid REFERENCES processing_tasks(id) ON DELETE SET NULL,
   owner_key text,
   purpose text NOT NULL,
   model text NOT NULL,
@@ -184,9 +205,25 @@ CREATE TABLE IF NOT EXISTS llm_calls (
   error_category text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE llm_calls ADD COLUMN IF NOT EXISTS owner_key text;
+ALTER TABLE llm_calls ADD COLUMN IF NOT EXISTS task_id uuid REFERENCES processing_tasks(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS llm_calls_created_idx ON llm_calls (created_at DESC);
+CREATE INDEX IF NOT EXISTS llm_calls_task_idx ON llm_calls (task_id) WHERE task_id IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS summary_generation_usage (
+  task_id uuid PRIMARY KEY REFERENCES processing_tasks(id) ON DELETE CASCADE,
+  owner_key text NOT NULL,
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  period_start date NOT NULL,
+  status text NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved', 'completed', 'failed')),
+  input_tokens integer NOT NULL DEFAULT 0,
+  output_tokens integer NOT NULL DEFAULT 0,
+  reserved_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS summary_usage_owner_period_idx
+  ON summary_generation_usage (owner_key, period_start, status);
 
 CREATE TABLE IF NOT EXISTS issues (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -247,6 +284,7 @@ CREATE TABLE IF NOT EXISTS project_workspaces (
   revision text,
   size_bytes bigint,
   context_version integer NOT NULL DEFAULT 0,
+  excluded_paths text[] NOT NULL DEFAULT '{}',
   last_checked_at timestamptz,
   prepare_duration_ms integer,
   activity_status text NOT NULL DEFAULT 'missing',
@@ -256,6 +294,7 @@ CREATE TABLE IF NOT EXISTS project_workspaces (
 );
 
 ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS context_version integer NOT NULL DEFAULT 0;
+ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS excluded_paths text[] NOT NULL DEFAULT '{}';
 ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS last_checked_at timestamptz;
 ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS prepare_duration_ms integer;
 ALTER TABLE project_workspaces ADD COLUMN IF NOT EXISTS activity_status text NOT NULL DEFAULT 'missing';
@@ -284,19 +323,29 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS language text;
 ALTER TABLE chat_threads ADD COLUMN IF NOT EXISTS workspace_revision text;
-ALTER TABLE llm_calls ADD COLUMN IF NOT EXISTS owner_key text;
 
 CREATE TABLE IF NOT EXISTS summary_versions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   revision text NOT NULL,
+  revision_kind text NOT NULL DEFAULT 'legacy',
+  input_hash text,
+  prompt_version text,
+  schema_version text,
   model text NOT NULL,
   generated_by text,
   source text NOT NULL DEFAULT 'discovery',
   sections jsonb NOT NULL,
   generated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE summary_versions ADD COLUMN IF NOT EXISTS revision_kind text NOT NULL DEFAULT 'legacy';
+ALTER TABLE summary_versions ADD COLUMN IF NOT EXISTS input_hash text;
+ALTER TABLE summary_versions ADD COLUMN IF NOT EXISTS prompt_version text;
+ALTER TABLE summary_versions ADD COLUMN IF NOT EXISTS schema_version text;
 CREATE INDEX IF NOT EXISTS summary_versions_project_idx ON summary_versions (project_id, generated_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS summary_versions_cache_key_idx
+  ON summary_versions (project_id, revision, prompt_version, schema_version, input_hash)
+  WHERE input_hash IS NOT NULL AND prompt_version IS NOT NULL AND schema_version IS NOT NULL;
 DELETE FROM summary_versions a
 USING summary_versions b
 WHERE a.id > b.id

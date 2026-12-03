@@ -3,7 +3,7 @@ import path from "node:path";
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 
-const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", "coverage", "vendor", ".venv", "venv", "__pycache__", ".gitipiti-context"]);
+const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", "coverage", "vendor", ".venv", "venv", "__pycache__", ".repos", ".gitipiti-context"]);
 const MAX_READ_BYTES = 48_000;
 const MAX_READ_LINES = 500;
 const MAX_MATCHES = 120;

@@ -34,7 +34,7 @@ async function main() {
   assert(setCookie, "login did not set a cookie");
   cookie = setCookie.split(";")[0];
 
-  const projectsResponse = await request("/api/projects");
+  const projectsResponse = await request(`/api/projects?limit=1&q=${encodeURIComponent(projectName)}`);
   assert(projectsResponse.ok, `projects returned ${projectsResponse.status}`);
   const { projects } = (await projectsResponse.json()) as {
     projects: Array<{ id: string; fullName: string; summaryStatus: string }>;
@@ -43,7 +43,8 @@ async function main() {
   assert(project, `project not found: ${projectName}`);
   console.log(`project: ${project.fullName} (summary ${project.summaryStatus})`);
 
-  let workspace = await request(`/api/projects/${project.id}/workspace`).then((r) => r.json()) as { status: string; error?: string };
+  let workspace = await request(`/api/projects/${project.id}/workspace`).then((r) => r.json()) as { status: string; error?: string; prepareDurationMs?: number | null };
+  const workspaceStarted = Date.now();
   if (workspace.status !== "ready") {
     const prepare = await request(`/api/projects/${project.id}/workspace`, { method: "POST" });
     assert(prepare.status === 202 || prepare.ok, `workspace prepare returned ${prepare.status}`);
@@ -55,8 +56,10 @@ async function main() {
     }
   }
   assert(workspace.status === "ready", `workspace ${workspace.status}: ${workspace.error ?? ""}`);
-  console.log("workspace: ready");
+  const workspaceElapsed = workspace.prepareDurationMs ?? Date.now() - workspaceStarted;
+  console.log(`workspace: ready (${workspaceElapsed} ms)`);
 
+  const chatStarted = Date.now();
   const response = await request(`/api/projects/${project.id}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -72,6 +75,7 @@ async function main() {
   let buffer = "";
   let done: { text?: string } | null = null;
   let tools = 0;
+  let firstTokenMs: number | null = null;
   while (true) {
     const chunk = await reader.read();
     if (chunk.done) break;
@@ -83,12 +87,13 @@ async function main() {
       if (!line) continue;
       const event = JSON.parse(line.slice(6)) as { type: string; text?: string };
       if (event.type === "tool") tools += 1;
+      if (event.type === "token" && firstTokenMs === null) firstTokenMs = Date.now() - chatStarted;
       if (event.type === "done") done = event;
     }
   }
   assert(done?.text, "agent did not return a final answer");
   assert(/[\w./-]+\.[A-Za-z0-9]{1,10}:\d+/.test(done.text), "agent answer has no path:line citation");
-  console.log(`chat: ok (${tools} tool call(s), ${done.text.length} chars)`);
+  console.log(`chat: ok (${tools} tool call(s), ${done.text.length} chars, first token ${firstTokenMs ?? "n/a"} ms, total ${Date.now() - chatStarted} ms)`);
 
   const history = await request(`/api/projects/${project.id}/chat`).then((r) => r.json()) as {
     messages: Array<{ role: string; content: string; citations: unknown[] }>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Compass,
   Loader2,
@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import type { DiscoveryRunView, Locale, Project } from "@/lib/types";
@@ -27,14 +28,21 @@ const PAGE_SIZE = 24;
 
 export function Dashboard({
   initialProjects,
+  initialCursor,
+  initialTotal,
   initialRun,
   locale,
 }: {
   initialProjects: Project[];
+  initialCursor: string | null;
+  initialTotal: number;
   initialRun: DiscoveryRunView | null;
   locale: Locale;
 }) {
   const [projects, setProjects] = useState(initialProjects);
+  const [cursor, setCursor] = useState(initialCursor);
+  const [totalCount, setTotalCount] = useState(initialTotal);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [run, setRun] = useState(initialRun);
   const [discovering, setDiscovering] = useState(Boolean(initialRun && ["queued", "running"].includes(initialRun.status)));
   const [addOpen, setAddOpen] = useState(false);
@@ -42,11 +50,15 @@ export function Dashboard({
   const [view, setView] = useState<ViewFilter>("recent");
   const [source, setSource] = useState<SourceFilter>("all");
   const [language, setLanguage] = useState("all");
-  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [appliedQuery, setAppliedQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [summaryNotice, setSummaryNotice] = useState<string | null>(null);
+  const [generatingSummaries, setGeneratingSummaries] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const initializedFilters = useRef(false);
+  const requestVersion = useRef(0);
 
   const runActive = discovering || Boolean(run && ["queued", "running"].includes(run.status));
   const hasProcessing = projects.some((project) => ["queued", "processing", "partial"].includes(project.summaryStatus));
@@ -56,56 +68,95 @@ export function Dashboard({
     [projects],
   );
   const profile = useMemo(() => buildInterestProfile(projects), [projects]);
+  const sort = view === "for-you" ? "recommended" : view === "newest" ? "new" : "recent";
+  const listQuery = useMemo(() => {
+    const params = new URLSearchParams({ sort, limit: String(PAGE_SIZE) });
+    if (appliedQuery) params.set("q", appliedQuery);
+    if (source !== "all") params.set("source", source);
+    if (language !== "all") params.set("language", language);
+    if (view === "manual") params.set("manual", "true");
+    return params.toString();
+  }, [sort, appliedQuery, source, language, view]);
 
-  const counts = useMemo(() => ({
-    total: projects.length,
-    ready: projects.filter((project) => project.summaryStatus === "ready").length,
-    working: projects.filter((project) => ["pending", "queued", "processing", "partial"].includes(project.summaryStatus)).length,
-    manual: projects.filter((project) => project.isManual).length,
-  }), [projects]);
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const result = projects.filter((project) => {
-      if (view === "manual" && !project.isManual) return false;
-      if (source !== "all" && !project.sources.includes(source) && project.source !== source) return false;
-      if (language !== "all" && project.language !== language) return false;
-      if (!needle) return true;
-      return (
-        project.fullName.toLowerCase().includes(needle) ||
-        (project.description ?? "").toLowerCase().includes(needle) ||
-        project.topics.some((topic) => topic.toLowerCase().includes(needle))
-      );
-    });
-    if (view === "for-you") return result;
-    return [...result].sort((a, b) => {
-      if (view === "newest") {
-        const aTime = a.githubCreatedAt ? new Date(a.githubCreatedAt).getTime() : 0;
-        const bTime = b.githubCreatedAt ? new Date(b.githubCreatedAt).getTime() : 0;
-        return bTime - aTime || new Date(b.discoveredAt).getTime() - new Date(a.discoveredAt).getTime();
-      }
-      return new Date(b.pushedAt ?? b.githubUpdatedAt ?? b.discoveredAt).getTime() - new Date(a.pushedAt ?? a.githubUpdatedAt ?? a.discoveredAt).getTime();
-    });
-  }, [projects, query, view, source, language]);
+  const counts = useMemo(() => ({ total: totalCount }), [totalCount]);
+  const filtered = projects;
 
   useEffect(() => {
-    setVisible(PAGE_SIZE);
-  }, [query, view, source, language]);
+    const timer = window.setTimeout(() => setAppliedQuery(query.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const fetchFirstPage = useCallback(async (showSpinner = true) => {
+    const version = ++requestVersion.current;
+    setLoadingMore(false);
+    setError(null);
+    if (showSpinner) setRefreshing(true);
+    try {
+      const response = await fetch(`/api/projects?${listQuery}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Project feed unavailable");
+      const page = await response.json() as { projects: Project[]; nextCursor: string | null; total: number };
+      if (version !== requestVersion.current) return;
+      setProjects(page.projects);
+      setCursor(page.nextCursor);
+      setTotalCount(page.total);
+    } catch (loadError) {
+      if (version === requestVersion.current) setError(loadError instanceof Error ? loadError.message : t(locale, "errorGeneric"));
+    } finally {
+      if (version === requestVersion.current && showSpinner) setRefreshing(false);
+    }
+  }, [listQuery, locale]);
+
+  const refreshPageState = useCallback(async () => {
+    const response = await fetch(`/api/projects?${listQuery}`, { cache: "no-store" });
+    if (!response.ok) return;
+    const page = await response.json() as { projects: Project[]; total: number };
+    const freshById = new Map(page.projects.map((project) => [project.id, project]));
+    setProjects((current) => current.map((project) => freshById.get(project.id) ?? project));
+    setTotalCount(page.total);
+  }, [listQuery]);
+
+  const loadMore = useCallback(async () => {
+    if (!cursor || loadingMore) return;
+    const version = requestVersion.current;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams(listQuery);
+      params.set("after", cursor);
+      const response = await fetch(`/api/projects?${params.toString()}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Project feed unavailable");
+      const page = await response.json() as { projects: Project[]; nextCursor: string | null; total: number | null };
+      if (version !== requestVersion.current) return;
+      setProjects((current) => {
+        const seen = new Set(current.map((project) => project.id));
+        return [...current, ...page.projects.filter((project) => !seen.has(project.id))];
+      });
+      setCursor(page.nextCursor);
+      if (page.total !== null) setTotalCount(page.total);
+    } catch (loadError) {
+      if (version === requestVersion.current) setError(loadError instanceof Error ? loadError.message : t(locale, "errorGeneric"));
+    } finally {
+      if (version === requestVersion.current) setLoadingMore(false);
+    }
+  }, [cursor, loadingMore, listQuery, locale]);
+
+  useEffect(() => {
+    if (!initializedFilters.current) {
+      initializedFilters.current = true;
+      return;
+    }
+    void fetchFirstPage();
+  }, [fetchFirstPage]);
 
   useEffect(() => {
     if (!runActive && !hasProcessing) return;
     let cancelled = false;
     async function poll() {
       try {
-        const [projectsResponse, runResponse] = await Promise.all([
-          fetch("/api/projects?sort=recommended", { cache: "no-store" }),
+        const [, runResponse] = await Promise.all([
+          refreshPageState(),
           fetch("/api/discovery", { cache: "no-store" }),
         ]);
         if (cancelled) return;
-        if (projectsResponse.ok) {
-          const data = (await projectsResponse.json()) as { projects: Project[] };
-          setProjects(data.projects);
-        }
         if (runResponse.ok) {
           const data = (await runResponse.json()) as { run: DiscoveryRunView | null };
           setRun(data.run);
@@ -124,36 +175,48 @@ export function Dashboard({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [runActive, hasProcessing, locale]);
+  }, [runActive, hasProcessing, locale, refreshPageState]);
 
   useEffect(() => {
     const node = sentinelRef.current;
-    if (!node || visible >= filtered.length) return;
+    if (!node || !cursor || loadingMore) return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) setVisible((current) => Math.min(current + PAGE_SIZE, filtered.length));
-    }, { rootMargin: "280px" });
+      if (entry.isIntersecting) void loadMore();
+    }, { rootMargin: "360px" });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [filtered.length, visible]);
+  }, [cursor, loadingMore, loadMore]);
 
   async function refreshFeed() {
-    setRefreshing(true);
+    const [, runResponse] = await Promise.all([
+      fetchFirstPage(true),
+      fetch("/api/discovery", { cache: "no-store" }),
+    ]);
+    if (runResponse.ok) {
+      const data = (await runResponse.json()) as { run: DiscoveryRunView | null };
+      setRun(data.run);
+      setDiscovering(Boolean(data.run && ["queued", "running"].includes(data.run.status)));
+    }
+  }
+
+  async function generateMissingSummaries() {
+    setGeneratingSummaries(true);
+    setSummaryNotice(null);
+    setError(null);
     try {
-      const [projectsResponse, runResponse] = await Promise.all([
-        fetch("/api/projects?sort=recommended", { cache: "no-store" }),
-        fetch("/api/discovery", { cache: "no-store" }),
-      ]);
-      if (projectsResponse.ok) {
-        const data = (await projectsResponse.json()) as { projects: Project[] };
-        setProjects(data.projects);
-      }
-      if (runResponse.ok) {
-        const data = (await runResponse.json()) as { run: DiscoveryRunView | null };
-        setRun(data.run);
-        setDiscovering(Boolean(data.run && ["queued", "running"].includes(data.run.status)));
-      }
+      const response = await fetch("/api/projects/summaries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allMissing: true }),
+      });
+      const result = await response.json() as { queued?: number; cached?: number; deferred?: number; error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? t(locale, "errorGeneric"));
+      setSummaryNotice(`${formatNumber(result.queued ?? 0, locale)} ${t(locale, "summaryQueuedCount")} · ${formatNumber(result.cached ?? 0, locale)} ${t(locale, "summaryReusedCount")} · ${formatNumber(result.deferred ?? 0, locale)} ${t(locale, "summaryDeferredCount")}`);
+      await fetchFirstPage();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : t(locale, "errorGeneric"));
     } finally {
-      setRefreshing(false);
+      setGeneratingSummaries(false);
     }
   }
 
@@ -195,6 +258,10 @@ export function Dashboard({
           <p className="hidden sm:block">{t(locale, "discoverSubtitle")}</p>
         </div>
         <div className="discover-actions">
+          <Button variant="secondary" size="sm" onClick={generateMissingSummaries} disabled={generatingSummaries || !projects.length} aria-label={t(locale, "generateMissingSummaries")}>
+            {generatingSummaries ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+            <span className="hidden sm:inline">{t(locale, "generateMissingSummaries")}</span>
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => setAddOpen(true)} aria-label={t(locale, "addRepository")}>
             <Plus size={14} />
             <span className="hidden sm:inline">{t(locale, "addRepository")}</span>
@@ -209,11 +276,7 @@ export function Dashboard({
       <div className="discover-meta">
         <span className="meta-stat"><strong>{formatNumber(counts.total, locale)}</strong>{t(locale, "resultCount")}</span>
         <span className="meta-separator" />
-        <span className="meta-stat"><strong>{formatNumber(counts.ready, locale)}</strong>{t(locale, "summaryReadyShort")}</span>
-        <span className="meta-separator" />
-        <span className="meta-stat"><strong>{formatNumber(counts.working, locale)}</strong>{t(locale, "inPipeline")}</span>
-        <span className="meta-separator" />
-        <span className="meta-stat"><strong>{formatNumber(counts.manual, locale)}</strong>{t(locale, "manual")}</span>
+        <span className="text-[11px] text-[var(--muted)]">{t(locale, "showing")} {formatNumber(projects.length, locale)} {t(locale, "of")} {formatNumber(counts.total, locale)}</span>
       </div>
 
       <div className="discover-toolbar">
@@ -256,22 +319,24 @@ export function Dashboard({
 
       <DiscoveryStatus run={run} active={runActive} locale={locale} onRefresh={runDiscovery} />
       {notice ? <div className="notice notice-success">{notice}</div> : null}
+      {summaryNotice ? <div className="notice notice-success">{summaryNotice}</div> : null}
       {error ? <div className="notice notice-warning">{error}</div> : null}
 
       <div className="mt-4 flex items-center justify-between gap-3">
         <h2 className="text-xs font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">{viewLabel}</h2>
-        <span className="text-[11px] text-[var(--muted)]">{formatNumber(filtered.length, locale)} {t(locale, "resultCount")}</span>
+        <span className="text-[11px] text-[var(--muted)]">{formatNumber(counts.total, locale)} {t(locale, "resultCount")}</span>
       </div>
 
       {filtered.length ? (
         <>
           <section className="repo-grid">
-            {filtered.slice(0, visible).map((project) => <ProjectCard key={project.id} project={project} locale={locale} onFeedbackChanged={refreshFeed} showReason={view === "for-you"} />)}
+            {filtered.map((project) => <ProjectCard key={project.id} project={project} locale={locale} onFeedbackChanged={refreshFeed} showReason={view === "for-you"} />)}
           </section>
           <div ref={sentinelRef} className="h-6" aria-hidden="true" />
-          {visible < filtered.length ? (
+          {cursor ? (
             <div className="mt-2 flex justify-center">
-              <Button variant="ghost" size="sm" onClick={() => setVisible((current) => current + PAGE_SIZE)}>
+              <Button variant="ghost" size="sm" onClick={() => void loadMore()} disabled={loadingMore}>
+                {loadingMore ? <Loader2 size={14} className="animate-spin" /> : null}
                 {t(locale, "loadMore")}
               </Button>
             </div>
@@ -281,8 +346,8 @@ export function Dashboard({
       ) : (
         <section className="surface mt-4 p-6 text-center">
           <Compass size={19} strokeWidth={1.7} className="mx-auto text-[var(--muted)]" />
-          <h2 className="mt-2 text-sm font-semibold">{query || source !== "all" || language !== "all" ? t(locale, "noFilterResults") : t(locale, "noProjects")}</h2>
-          <p className="mx-auto mt-1 max-w-md text-xs text-[var(--muted)]">{query || source !== "all" || language !== "all" ? t(locale, "noFilterHint") : t(locale, "noProjectsHint")}</p>
+          <h2 className="mt-2 text-sm font-semibold">{appliedQuery || source !== "all" || language !== "all" || view === "manual" ? t(locale, "noFilterResults") : t(locale, "noProjects")}</h2>
+          <p className="mx-auto mt-1 max-w-md text-xs text-[var(--muted)]">{appliedQuery || source !== "all" || language !== "all" || view === "manual" ? t(locale, "noFilterHint") : t(locale, "noProjectsHint")}</p>
           <div className="mt-3 flex justify-center gap-2">
             <Button size="sm" onClick={() => setAddOpen(true)}><Plus size={13} />{t(locale, "addRepository")}</Button>
             <Button size="sm" variant="primary" onClick={runDiscovery} disabled={runActive}><RefreshCw size={13} />{t(locale, "discoverAction")}</Button>

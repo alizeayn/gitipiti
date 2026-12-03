@@ -9,9 +9,9 @@ export async function POST(
   const unauthorized = await requireApiAuth(request);
   if (unauthorized) return unauthorized;
   const { id } = await context.params;
-  const queued = await requeueSummary(id);
-  if (!queued) {
+  const result = await requeueSummary(id);
+  if (!result) {
     return NextResponse.json({ error: { code: "not_found" } }, { status: 404 });
   }
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...result });
 }

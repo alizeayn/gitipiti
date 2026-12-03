@@ -20,7 +20,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
     getLocale(),
   ]);
   const messages = await getChatMessages(thread.id);
-  const ready = workspace?.status === "ready" && (workspace.context_version ?? 0) >= 3 && Boolean(workspace.path);
+  const ready = workspace?.status === "ready" && (workspace.context_version ?? 0) >= 4 && Boolean(workspace.path);
   const status = ready
     ? "ready"
     : workspace?.status === "failed"

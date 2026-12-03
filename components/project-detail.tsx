@@ -66,8 +66,16 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
     setRetryError(null);
     try {
       const response = await fetch(`/api/projects/${project.id}/regenerate`, { method: "POST" });
-      if (!response.ok) throw new Error("retry failed");
-      setProject((current) => ({ ...current, summaryStatus: "queued", summaryError: null }));
+      if (!response.ok) throw new Error("summary request failed");
+      const result = await response.json() as { status?: "cached" | "queued" | "in_progress" | "blocked"; reason?: "budget" | "provider" };
+      if (result.status === "cached") {
+        setRetryError(t(locale, "summaryCurrent"));
+      } else if (result.status === "blocked") {
+        setRetryError(t(locale, result.reason === "budget" ? "summaryBudgetReached" : "settingsProviderBlocked"));
+      } else {
+        setProject((current) => ({ ...current, summaryStatus: "queued", summaryError: null }));
+        if (result.status === "in_progress") setRetryError(t(locale, "summaryInProgress"));
+      }
     } catch {
       setRetryError(t(locale, "errorGeneric"));
     } finally {
@@ -183,7 +191,17 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
               })}
             </div>
           ) : (
-            <SummarySkeleton locale={locale} />
+            <>
+              <SummarySkeleton locale={locale} />
+              {project.summaryStatus === "pending" ? (
+                <div className="mt-3 flex justify-end">
+                  <Button size="sm" onClick={retry} disabled={retrying}>
+                    {retrying ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                    {t(locale, "generateSummary")}
+                  </Button>
+                </div>
+              ) : null}
+            </>
           )}
 
           {project.summarySections ? (
@@ -192,10 +210,12 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
                 {t(locale, "generatedBy")} <span className="mono">{project.summaryModel ?? "—"}</span>
                 {project.summaryGeneratedAt ? ` · ${formatDate(project.summaryGeneratedAt, locale)}` : ""}
               </span>
-              <Button variant="ghost" size="sm" onClick={retry} disabled={retrying}>
-                {retrying ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                {project.summaryOutdated ? t(locale, "updateSummary") : t(locale, "refreshSummary")}
-              </Button>
+              {project.summaryOutdated ? (
+                <Button variant="ghost" size="sm" onClick={retry} disabled={retrying}>
+                  {retrying ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                  {t(locale, "updateSummary")}
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>

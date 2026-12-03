@@ -6,6 +6,7 @@ import { Bookmark, Compass, GitBranch, MessageSquare, Settings2 } from "lucide-r
 import type { Locale } from "@/lib/types";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { buttonClass } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { LogoutButton } from "@/components/logout-button";
@@ -25,7 +26,7 @@ export function SiteHeader({ locale, authed }: { locale: Locale; authed: boolean
   return (
     <header className="sticky top-0 z-40">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 md:px-6">
-        <Link href={authed ? "/" : "/login"} className="group flex items-center gap-2" aria-label="Gitipiti">
+        <Link href="/" className="group flex items-center gap-2" aria-label="Gitipiti">
           <span className="brand-mark flex items-center justify-center">
             <GitBranch size={16} strokeWidth={2.1} />
           </span>
@@ -54,6 +55,7 @@ export function SiteHeader({ locale, authed }: { locale: Locale; authed: boolean
         ) : null}
 
         <div className="ms-auto flex items-center gap-0.5">
+          {!authed ? <Link href="/login" className={buttonClass({ variant: "ghost", size: "sm" })}>{t(locale, "login")}</Link> : null}
           <LocaleToggle locale={locale} />
           <ThemeToggle label={t(locale, "themeToggle")} />
           {authed ? <LogoutButton label={t(locale, "logout")} /> : null}

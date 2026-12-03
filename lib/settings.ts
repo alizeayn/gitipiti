@@ -3,6 +3,7 @@ import { decryptSecret, encryptSecret, maskSecret, type EncryptedSecret } from "
 import type { LlmSettingsView } from "./types";
 import { DEFAULT_MODEL, SUMMARY_MODELS } from "./models";
 import { currentOwnerKey } from "./owner";
+import { getSummaryGenerationPolicy, getSummaryGenerationUsage, saveSummaryGenerationPolicy } from "./summary-policy";
 
 
 type StoredLlmConfig = {
@@ -50,7 +51,7 @@ async function saveRawConfig(config: StoredLlmConfig, ownerKey = currentOwnerKey
   );
 }
 
-function effectiveConfig(config: StoredLlmConfig | null): StoredLlmConfig {
+function effectiveConfig(config: StoredLlmConfig | null, allowEnvironmentKey = true): StoredLlmConfig {
   return {
     model: config?.model || process.env.LLM_DEFAULT_MODEL || DEFAULT_MODEL,
     discoveryModel:
@@ -59,7 +60,7 @@ function effectiveConfig(config: StoredLlmConfig | null): StoredLlmConfig {
       config?.model ||
       DEFAULT_MODEL,
     agentModel: config?.agentModel || process.env.LLM_AGENT_MODEL || config?.model || DEFAULT_MODEL,
-    providerStatus: config?.providerStatus || (process.env.OPENCODE_API_KEY ? "healthy" : "blocked"),
+    providerStatus: config?.providerStatus || (allowEnvironmentKey && process.env.OPENCODE_API_KEY ? "healthy" : "blocked"),
     providerMessage: config?.providerMessage ?? null,
     lastValidatedAt: config?.lastValidatedAt ?? null,
     apiKey: config?.apiKey,
@@ -69,8 +70,14 @@ function effectiveConfig(config: StoredLlmConfig | null): StoredLlmConfig {
 }
 
 export async function getLlmSettingsView(ownerKey = currentOwnerKey()): Promise<LlmSettingsView> {
-  const config = effectiveConfig(await getRawConfig(ownerKey));
-  const envKey = process.env.OPENCODE_API_KEY || "";
+  const [raw, summaryPolicy, summaryUsage] = await Promise.all([
+    getRawConfig(ownerKey),
+    getSummaryGenerationPolicy(ownerKey),
+    getSummaryGenerationUsage(ownerKey),
+  ]);
+  const allowEnvironmentKey = ownerKey === currentOwnerKey();
+  const config = effectiveConfig(raw, allowEnvironmentKey);
+  const envKey = allowEnvironmentKey ? process.env.OPENCODE_API_KEY || "" : "";
   const keySource = config.apiKey ? "database" : envKey ? "environment" : "missing";
   return {
     maskedKey: config.apiKey ? `••••••••${config.last4 ?? "????"}` : envKey ? maskSecret(envKey) : "—",
@@ -81,14 +88,19 @@ export async function getLlmSettingsView(ownerKey = currentOwnerKey()): Promise<
     providerStatus: config.providerStatus,
     providerMessage: config.providerMessage ?? null,
     lastValidatedAt: config.lastValidatedAt ?? null,
+    summaryMode: summaryPolicy.mode,
+    monthlySummaryLimit: summaryPolicy.monthlySummaryLimit,
+    monthlySummaryUsed: summaryUsage.usedTasks,
+    monthlySummaryReserved: summaryUsage.reservedTasks,
+    monthlySummaryTokens: summaryUsage.inputTokens + summaryUsage.outputTokens,
   };
 }
 
 export async function getActiveApiKey(ownerKey = currentOwnerKey()): Promise<string> {
   const config = await getRawConfig(ownerKey);
   if (config?.apiKey) return decryptSecret(config.apiKey);
-  const envKey = process.env.OPENCODE_API_KEY;
-  if (!envKey) throw new LlmSettingsError("missing_key", "No OpenCode Go API key is configured");
+  const envKey = ownerKey === currentOwnerKey() ? process.env.OPENCODE_API_KEY : undefined;
+  if (!envKey) throw new LlmSettingsError("missing_key", "No OpenCode Go API key is configured for this account");
   return envKey;
 }
 
@@ -140,7 +152,7 @@ export async function setProviderStatus(
   ownerKey = currentOwnerKey(),
 ): Promise<void> {
   const raw = await getRawConfig(ownerKey);
-  const config = effectiveConfig(raw);
+  const config = effectiveConfig(raw, ownerKey === currentOwnerKey());
   config.providerStatus = status;
   config.providerMessage = message;
   config.updatedAt = new Date().toISOString();
@@ -152,12 +164,17 @@ export async function resetBlockedWork(): Promise<void> {
   await query(
     `UPDATE processing_tasks
      SET status = 'pending', attempts = 0, last_error = NULL, lease_until = NULL
-     WHERE status = 'blocked'`,
+     WHERE status = 'blocked'
+       AND NOT (task_type = 'summary' AND last_error LIKE 'summary_budget:%')`,
   );
   await query(
     `UPDATE projects
      SET summary_status = 'queued'
-     WHERE summary_status = 'blocked'`,
+     WHERE summary_status = 'blocked'
+       AND id IN (
+         SELECT project_id FROM processing_tasks
+         WHERE task_type = 'summary' AND status = 'pending'
+       )`,
   );
 }
 
@@ -166,9 +183,11 @@ export async function saveLlmSettings(input: {
   model?: string;
   discoveryModel?: string;
   agentModel?: string;
+  summaryMode?: "manual" | "automatic";
+  monthlySummaryLimit?: number;
 }, ownerKey = currentOwnerKey()): Promise<LlmSettingsView> {
   const raw = await getRawConfig(ownerKey);
-  const config = effectiveConfig(raw);
+  const config = effectiveConfig(raw, ownerKey === currentOwnerKey());
 
   if (input.apiKey !== undefined && input.apiKey.trim()) {
     const key = input.apiKey.trim();
@@ -196,6 +215,12 @@ export async function saveLlmSettings(input: {
   if (!config.agentModel) config.agentModel = config.model;
   config.updatedAt = new Date().toISOString();
   await saveRawConfig(config, ownerKey);
+  if (input.summaryMode !== undefined || input.monthlySummaryLimit !== undefined) {
+    await saveSummaryGenerationPolicy({
+      ...(input.summaryMode !== undefined ? { mode: input.summaryMode } : {}),
+      ...(input.monthlySummaryLimit !== undefined ? { monthlySummaryLimit: input.monthlySummaryLimit } : {}),
+    }, ownerKey);
+  }
   return getLlmSettingsView(ownerKey);
 }
 

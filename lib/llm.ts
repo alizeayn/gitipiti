@@ -52,6 +52,7 @@ export async function openCodeChat(options: {
   purpose: string;
   projectId?: string;
   ownerKey?: string;
+  taskId?: string;
 }): Promise<string> {
   const apiKey = await getActiveApiKey(options.ownerKey);
   const started = Date.now();
@@ -113,7 +114,7 @@ export async function openCodeChat(options: {
 }
 
 async function logCall(
-  options: { purpose: string; model: string; projectId?: string; ownerKey?: string },
+  options: { purpose: string; model: string; projectId?: string; ownerKey?: string; taskId?: string },
   status: "succeeded" | "failed",
   usage: { prompt_tokens?: number; completion_tokens?: number } | undefined,
   latencyMs: number,
@@ -122,11 +123,12 @@ async function logCall(
   try {
     await query(
       `INSERT INTO llm_calls
-        (project_id, owner_key, purpose, model, status, input_tokens, output_tokens, latency_ms, error_category)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        (project_id, owner_key, task_id, purpose, model, status, input_tokens, output_tokens, latency_ms, error_category)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         options.projectId ?? null,
         options.ownerKey ?? null,
+        options.taskId ?? null,
         options.purpose,
         options.model,
         status,

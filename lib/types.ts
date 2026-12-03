@@ -51,6 +51,7 @@ export type Project = {
   language: string | null;
   stars: number;
   forks: number;
+  githubSizeKb?: number | null;
   topics: string[];
   defaultBranch: string | null;
   pushedAt: string | null;
@@ -72,6 +73,11 @@ export type Project = {
   summaryModel: string | null;
   summarySections: SummarySections | null;
   summaryGeneratedAt: string | null;
+  summaryRevision?: string | null;
+  summarySourcePushedAt?: string | null;
+  summaryInputHash?: string | null;
+  summaryPromptVersion?: string | null;
+  summarySchemaVersion?: string | null;
   summaryOutdated: boolean;
   summaryError: string | null;
   feedback: "like" | "dislike" | null;
@@ -105,6 +111,8 @@ export type DiscoveryRunView = {
   finishedAt: string | null;
 };
 
+export type SummaryGenerationMode = "manual" | "automatic";
+
 export type LlmSettingsView = {
   maskedKey: string;
   keySource: "database" | "environment" | "missing";
@@ -114,4 +122,9 @@ export type LlmSettingsView = {
   providerStatus: "healthy" | "degraded" | "blocked";
   providerMessage: string | null;
   lastValidatedAt: string | null;
+  summaryMode: SummaryGenerationMode;
+  monthlySummaryLimit: number;
+  monthlySummaryUsed: number;
+  monthlySummaryReserved: number;
+  monthlySummaryTokens: number;
 };
