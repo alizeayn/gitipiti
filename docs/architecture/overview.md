@@ -23,12 +23,7 @@ as they are built.
 
 ## 1. Context
 
-Gitipiti is a personal GitHub intelligence workbench. A single owner uses a
-browser/PWA to discover repositories, read evidence-backed profiles, chat with a
-project-scoped agent, and find contribution opportunities. The system talks to
-GitHub for data and OpenCode Go for LLM inference. It runs on a shared test
-server alongside unrelated applications, so isolation and resource discipline are
-part of the architecture.
+The v0.6.0 implementation is a single-owner personal GitHub intelligence workbench. The owner-confirmed target is a public-read platform where anyone can browse published repository summaries and authenticated users receive private chat, personalization, and BYOK AI features. The system talks to GitHub for public data and the configured model provider for inference. It currently runs on a shared test server alongside unrelated applications, so isolation and resource discipline are part of the architecture. See ADR-0010 for the proposed public/private and contribution boundaries.
 
 ```mermaid
 flowchart LR
@@ -143,16 +138,20 @@ resource controls for the expensive parts.
 
 ### 3.7 Settings and LLM configuration
 
-- Owner-only UI/API.
-- Encrypted credential store (`llm_credentials`) with a master key outside the
+- Current demo: owner-only UI/API. Target: user-scoped private settings; public
+  summary reads do not require authentication or an LLM key.
+- Encrypted per-user credential store (`llm_credentials`) with a master key outside the
   database.
 - Per-purpose model rows (`llm_model_configs`): discovery summary, project
   profile, agent chat, translation, utility.
 - Shared provider state (`llm_provider_state`) for healthy/degraded/blocked.
 - Audit log for credential and model changes.
-- Environment variables are bootstrap/fallback only; database settings win.
+- Environment variables may bootstrap a self-hosted seeded account; never use
+  them as an implicit fallback for another user's AI request.
+- A user's key funds personal interactions. Shared summary generation requires
+  separate opt-in and hard contribution limits.
 
-See [`llm-configuration.md`](llm-configuration.md).
+See [`llm-configuration.md`](llm-configuration.md) and [ADR-0010](decisions/0010-public-browse-user-ownership-and-summary-contributions.md).
 
 ---
 

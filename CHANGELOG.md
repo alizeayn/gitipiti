@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- MIT license for the project's own source code and documentation.
+
 ### Fixed
 
 - Agent issue/PR tools now fail closed when the authenticated activity API is unavailable instead of treating files from the repository workspace as synchronized records.

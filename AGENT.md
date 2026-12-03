@@ -13,24 +13,14 @@ rules.
 
 ## 0. Current project state
 
-- **Stage 6 — A compact, GitHub-inspired product interface (demo live).**
+- **Current implementation: v0.6.0 single-owner demo. Target direction: public-read, account-enabled GitHub intelligence platform.**
 - The project specification is [`spec.md`](spec.md); the implemented-vs-target
-  status is in [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md).
+  status is in [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md); the owner-confirmed product direction and roadmap are in [`docs/product/final-roadmap.md`](docs/product/final-roadmap.md).
 - A working demo is deployed on a private temporary host. The hostname is
   configured through environment variables and must not be hard-coded in the
   public repository or documentation.
-- Implemented: Next.js dashboard, single-owner auth, asynchronous Trending +
-  Explore + topic/search discovery with metadata refresh and recent/new sorting,
-  manual intake, owner-scoped saved repositories and feedback, a shared
-  repository/summary pool with summary versions and explicit owner-funded
-  regeneration, bilingual parallel summaries, explainable personalized ranking,
-  encrypted owner-scoped LLM settings, durable worker lanes, cached snapshots,
-  issue/PR activity sync, isolated Pi Agent chat, a neutral GitHub-inspired
-  responsive design system with a floating mobile dock, and a standalone PWA
-  manifest/service worker/safe-area shell.
-- Not yet implemented: scheduled discovery runs, historical star-velocity
-  snapshots, Drizzle migrations, pg-boss, Better Auth, PWA offline edge cases, full E2E/
-  visual/agent eval suite.
+- Implemented in the current demo: Next.js dashboard, single-owner auth, asynchronous Trending + Explore + topic/search discovery with metadata refresh and recent/new sorting, manual intake, saved repositories/feedback, shared summary versions with explicit regeneration, bilingual summaries, explainable ranking, encrypted LLM settings, durable worker lanes, cached snapshots, bounded issue/PR sync, isolated read-only Pi Agent chat, responsive EN/FA UI, and a PWA shell.
+- Not yet implemented: public anonymous browsing, real multi-user accounts and user-scoped chat, per-user BYOK, opt-in/fair shared-summary budgets, scheduled discovery, historical star-velocity snapshots, versioned database migrations, complete activity history, private code-upload review, contribution tracking, and formal E2E/accessibility/agent eval suites.
 - The GitHub repository is <https://github.com/alizeayn/gitipiti>.
 - `reports/` and the original requirements brief are intentionally excluded
   from Git. Official documentation under `docs/` is committed.
@@ -44,19 +34,9 @@ deliberately and record the migration in docs/ADRs.
 
 ## 1. Product context
 
-Gitipiti is a personal, bilingual (English/Persian) GitHub intelligence and
-contribution discovery workbench. It:
+Gitipiti's target is a bilingual (English/Persian), public-read GitHub intelligence and open-source learning/contribution platform. Anonymous visitors should be able to browse published repository summaries; accounts are required for private conversations, personalization, saved work, uploads, and AI usage. Users bring their own API keys. Public summaries may later be funded by users only through a separate explicit opt-in and hard contribution quotas. The Pi Agent remains read-only and must not edit repositories or execute arbitrary code.
 
-- discovers GitHub Trending and Explore repositories;
-- builds evidence-backed project profiles;
-- runs an isolated Pi Agent for project-scoped, code-grounded chat;
-- learns from like/dislike feedback;
-- identifies realistic contribution opportunities;
-- supports full RTL/bidi rendering and an installable PWA.
-
-The primary user is the project owner. The codebase is intended to be
-publishable as a professional open-source project, so quality, documentation,
-and release discipline must be appropriate for external contributors and users.
+The current implementation is still a self-hosted, single-owner demo. Keep that fact distinct from the target architecture. The codebase is intended to be a professional open-source project, so quality, documentation, privacy, and release discipline must support external users and contributors.
 
 ### 1.1 Non-negotiable product constraints
 
@@ -73,12 +53,26 @@ and release discipline must be appropriate for external contributors and users.
 5. Discovery and summarization must be durable, resumable background work. The
    UI must never block on LLM processing, and an invalid API key or provider
    outage must not lose progress.
-6. The owner must be able to manage the LLM API key and per-purpose models from
-   Settings, including on mobile, without editing `.env`.
+6. Each authenticated user must be able to manage their own API key and
+   per-purpose models from Settings, including on mobile, without editing `.env`.
+   Personal interactions use only that user's key; shared-summary contribution
+   requires separate opt-in and hard limits.
 7. The mobile experience must be intentionally designed for touch and small
    screens, not a squeezed desktop UI.
 8. Credentials, reports, and personal data must never be committed, logged,
-   exposed to the agent, or sent to an LLM unnecessarily.
+   included in prompts/tool outputs, or sent to an LLM unnecessarily. The agent
+   must never receive database, GitHub, SSH, or host credentials. Inference
+   authorization may only be run-scoped and isolated; prefer a credential broker
+   over passing a reusable user key to a shared agent process.
+9. Anonymous access is read-only and limited to explicitly published public
+   repository knowledge. User accounts, API credentials, chats, notes, saves,
+   feedback, and uploads are private and user-scoped.
+10. A user's API key may only fund that user's requested AI interaction unless
+    they separately opt in to shared-summary generation with explicit hard
+    task/token or spend limits. Never fall back to a platform/operator key.
+11. The Pi Agent is read-only. User-uploaded code, when implemented, must be
+    isolated and temporary by default, must never be executed or written into
+    the canonical repository workspace, and must never enter the shared summary pool.
 
 ---
 

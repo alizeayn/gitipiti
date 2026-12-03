@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Status | Product assessment and proposed direction |
-| Assessed baseline | v0.6.0 (`29f9fed`), plus the fail-closed agent fix made during this review |
+| Assessed baseline | v0.6.0 (`29f9fed`), plus agent safety fix `2b95028` and owner clarifications |
 | Audience | Project owner and future open-source contributors |
 | Scope | Product, codebase, architecture, AI, open-source readiness, and portfolio value |
-| Related | [`spec.md`](../../spec.md), [`implementation-status.md`](../architecture/implementation-status.md), [architecture overview](../architecture/overview.md) |
+| Related | [Final owner-confirmed roadmap](final-roadmap.md), [`spec.md`](../../spec.md), [`implementation-status.md`](../architecture/implementation-status.md), [architecture overview](../architecture/overview.md) |
 
 This is a product review, not a claim that the proposed work is implemented. It distinguishes what exists in the v0.6.0 code, what the project has promised, and what is recommended next. The repository was inspected directly; `pnpm test` (57 tests), `pnpm typecheck`, and `pnpm build` passed during this review. The build and unit suite do not substitute for the missing repeatable E2E, integration, or agent-evaluation coverage described below.
 
@@ -37,7 +37,7 @@ The product is coherent in intent but uneven in depth. Its strongest parts are i
 | Personal learning/progress | Saved repositories, feedback, persistent project chat | No notes, learning plan, contribution record, or user capability profile |
 | Bilingual/mobile product quality | EN/FA, RTL/bidi handling, compact UI, PWA shell | A genuine strength; continue automated accessibility/visual coverage |
 | Reliability and operations | PostgreSQL task leases, resource limits, structured logs, release workflow | Good demo discipline; startup DDL, incomplete recovery coverage, and sparse ops visibility remain |
-| Open-source readiness | Setup, contributing, security, architecture docs and CI exist | Not ready for a credible general-purpose release yet: no license, stale docs, limited automated test layers |
+| Open-source readiness | Setup, contributing, security, architecture docs, CI and an MIT `LICENSE` now exist | Still needs data/privacy policy, account isolation, contribution governance, and broader automated tests before a hosted public release |
 
 These are qualitative judgments from repository inspection, not user-study scores. No claims are made here about real-world recommendation accuracy or agent answer quality; there is no formal evaluation dataset yet.
 
@@ -76,7 +76,7 @@ These are qualitative judgments from repository inspection, not user-study score
 
 **6. The current schema and ownership seams are single-owner demo seams.** `lib/schema.ts` maintains one large startup SQL string with `CREATE`, `ALTER`, data-copy, dedupe, and index operations. `lib/db.ts` runs it at runtime. There is no committed forward migration history. `currentOwnerKey()` currently returns an environment constant, while authentication encodes the literal `owner`; chat threads/messages are not owner-scoped. The schema's owner keys are useful future seams, but they do not make the application multi-user-ready.
 
-**Recommendation:** use versioned migrations and test them against existing data before a public upgrade path. Keep the product single-user/self-hosted for now; do not add multi-user auth until authorization is derived from real user identity at every repository, thread, setting, and workspace boundary.
+**Recommendation:** use versioned migrations and test them against existing data before a public upgrade path. Keep the current deployment single-owner during the transition, but implement real user identity and service-layer authorization before any account-enabled public release. Scope repositories, threads, settings, credentials, uploads, and workspaces to the correct user or public plane.
 
 **7. Agent session durability is incomplete.** PostgreSQL stores canonical messages, but Pi's session file is also used for follow-up context. The documented session-loss reconstruction from recent DB messages/summary is not implemented. Only the most recent 200 messages are loaded for display. This is acceptable for the first personal version if clearly bounded, but it should not be called a durable project memory system.
 
@@ -84,7 +84,7 @@ These are qualitative judgments from repository inspection, not user-study score
 
 ### Does the architecture support the vision?
 
-**Yes, as a foundation for a personal, single-owner workbench; not yet as a multi-user intelligence platform.** A modular monolith with web, worker, isolated agent, and PostgreSQL is a sensible fit. The agent's no-credentials/read-only policy is particularly appropriate. A normalized activity layer and source/evidence records can grow inside PostgreSQL without introducing a graph database or vector store now.
+**The runtime shape can support the target, but the current implementation cannot safely serve multiple accounts yet.** A modular monolith with web, worker, isolated agent, and PostgreSQL remains a sensible fit for public browsing, private account data, and shared summary tasks. The agent's no-repository-write/read-only policy is particularly appropriate. Real user identity, public/private query boundaries, user-scoped sessions/keys, and per-run workspace isolation must precede hosted accounts.
 
 The actual repository is still a compact TypeScript app with `app/`, `components/`, `lib/`, `worker/`, and `agent/`, not the target `apps/` + `packages/` monorepo described in `AGENT.md`. Most data access/domain functions call raw SQL directly. That is manageable today, but the architecture diagrams and package boundaries are aspirational. Extract packages only when there are genuine ownership/reuse boundaries; do not migrate to a monorepo just to match a diagram.
 
@@ -94,11 +94,11 @@ The custom `processing_tasks` queue is a meaningful demo shortcut, but automatic
 
 ### Vision
 
-> **Gitipiti is an evidence-led open-source field guide: it helps developers discover communities, understand how their software and engineering practices evolve, and find a thoughtful way to contribute.**
+> **Gitipiti is a public, evidence-led guide to open-source projects and a private, account-based learning companion that helps people understand repositories and move toward thoughtful contributions.**
 
 ### Core identity
 
-Not another popularity dashboard, GitHub client, or general coding chatbot. Gitipiti should be a **research-to-contribution workbench** whose differentiator is the connection between:
+Not another popularity dashboard, GitHub client, or general coding chatbot. Gitipiti should be a **public Explore feed plus private research-to-contribution workbench** whose differentiator is the connection between:
 
 1. **Discovery:** why this repository is worth attention.
 2. **Orientation:** what it does and what the source actually shows.
@@ -110,9 +110,9 @@ The agent is the investigative interface over this evidence base, not the produc
 
 ### A coherent user loop
 
-`Discover → Orient → Investigate → Find a way in → Participate outside the app → Reflect and learn`
+`Browse publicly → Sign in to investigate → Understand code and community → Find a way in → Prepare and get feedback → Contribute on GitHub → Reflect and learn`
 
-Gitipiti should help the user decide, prepare, and learn. GitHub remains the place where users communicate and submit work in the first public version. Do not automate posting or contribution on the user's behalf.
+Anyone can browse published summaries without an account. Accounts gate personal or costly capabilities. Gitipiti helps users decide, prepare, and learn; GitHub remains where they communicate and submit work. Do not automate repository edits or GitHub posting.
 
 ### Product principles
 
@@ -121,8 +121,10 @@ Gitipiti should help the user decide, prepare, and learn. GitHub remains the pla
 - **Useful diversity, not only popularity:** preserve explicit exploration and explain ranking.
 - **Freshness is part of every answer:** say what is synced, when, and what is incomplete.
 - **Help the user grow without pretending to know them:** let them describe skills/goals; make signals optional and inspectable.
-- **Read-only by default:** the agent researches and drafts for the user to review; no unattended GitHub writes.
-- **Private, cost-conscious learning:** self-hosted and owner-controlled first; no hidden tracking or LLM spend.
+- **Public knowledge, private people:** published repository summaries are shared; accounts, API keys, chats, notes, preferences, and uploads stay user-scoped.
+- **BYOK and bounded spend:** personal AI uses the requesting user's key; shared generation uses a different, explicit opt-in and hard contribution caps.
+- **Read-only by default:** the agent analyzes and recommends; no repository edits, shell execution, or unattended GitHub writes.
+- **No hidden tracking or LLM spend:** public browse is free of AI calls; any future contribution spend is inspectable and stoppable.
 - **Bilingual is a correctness contract:** EN/FA, RTL, citations, code, and mixed-direction content all work together.
 
 ## C. Module responsibilities and recommendations
@@ -136,7 +138,7 @@ Gitipiti should help the user decide, prepare, and learn. GitHub remains the pla
 | Pi research companion | Ask code/activity questions and cite sources | Isolated Pi, read-only code tools, activity API, project session | Fix tool/data gaps; typed source citations and verifier; structured run/evidence persistence; session reconstruction and explicit saved notes |
 | Personal learning space | Turn research into retained understanding and participation | Saved projects and chat only | Add private project notes, learning questions/decision records, contribution status and reflection; stay opt-in and lightweight |
 | Search/history | Re-find useful work | Client-side filtering over a bounded project list; one thread per project | Add server-side search across repositories, summaries, issues/PRs, notes and chats; preserve permission boundaries and searchable evidence |
-| Shared repository pool | Reuse public-repository facts without repeating work | Shared catalog/summary within the current deployment; owner-key columns | Keep repository facts separate from user relationships; define attribution, retention, invalidation, and opt-in sharing before any hosted shared pool |
+| Shared repository pool | Reuse public-repository facts without repeating work | Shared catalog/summary in the current single-owner deployment | Publish validated summary versions to the official platform pool; keep self-hosted instances independent initially and never mix private user context into shared content |
 | Bilingual experience | Make the whole workflow usable in EN/FA | Strong UI foundation and explicit direction/bidi utilities | Add automated EN/FA screenshots, keyboard/axe checks, citation and entity rendering tests; do not treat localization as a final polish pass |
 | Operations | Keep personal deployments dependable and affordable | Compose services, bounded workers, health checks, tags/releases | Migrations, retry/restart integration tests, backup/restore drill, worker backlog/age and sync health visibility, storage cleanup policy |
 
@@ -147,7 +149,7 @@ Gitipiti should help the user decide, prepare, and learn. GitHub remains the pla
 - Activity sync is incremental and separately observable from source snapshot preparation.
 - Opportunity ranking consumes current issues/PR relationships plus the user's opt-in interest/skill profile. It does not reuse repository popularity ranking as a proxy for accessibility.
 - The agent retrieves evidence through scoped tools, then returns citations to those same records. UI links and agent answers should never have separate, contradictory freshness semantics.
-- Notes, chat, saved state, and contribution progress are owner-private even when public-repository facts are shared.
+- Notes, chat, saved state, API keys, uploads, and contribution progress are user-private even when public-repository facts and accepted summaries are shared.
 
 ## D. AI agent and intelligence layer
 
@@ -189,22 +191,22 @@ Build a fixture suite before investing in more prompts: code questions with expe
 
 ### Current strengths
 
-- A working local setup guide, `.env.example`, Conventional Commit workflow, `CONTRIBUTING.md`, `SECURITY.md`, architecture/ADR docs, test commands, CI, and tagged release workflow exist.
+- A working local setup guide, `.env.example`, Conventional Commit workflow, `CONTRIBUTING.md`, `SECURITY.md`, an MIT `LICENSE`, architecture/ADR docs, test commands, CI, and tagged release workflow exist.
 - `pnpm test`, typecheck, and build are green in this review; 57 unit tests cover meaningful domain/security behavior.
 - The repository explicitly excludes local environment files/reports from Git and keeps the demo's temporary host configuration out of the public docs.
 
 ### Gaps before a credible public release
 
-1. **Choose and add a license.** No tracked `LICENSE`/`COPYING` exists and the README says TBD. A public repository without a license does not grant normal reuse rights. This is an owner decision; do not choose silently.
+1. **License selected.** The owner chose MIT and [`LICENSE`](../../LICENSE) has been added using the repository GitHub handle as the copyright notice. Confirm whether that notice should use a legal name or organization before a formal public release. The license covers this project's code/documentation, not third-party GitHub content or user uploads.
 2. **Separate source-code publication from hosted-user readiness.** The app is a single-owner demo with custom JWT auth, process-local login rate limits, a fixed owner identity, unscoped chat tables, and no multi-user authorization model. The security policy already warns against untrusted use. A public code release can be labeled experimental; a public hosted service needs a separate security review and real per-user isolation.
 3. **Keep docs tied to shipped behavior.** This review corrected the Stage 5 setup label, stale test/source/PWA descriptions, and misleading agent fallback/tool claims. Continue publishing a clear "implemented / partial / planned" table rather than treating aspirational requirements as shipped.
 4. **Make first-run reproducible without paid credentials.** Provide a seeded/demo mode or deterministic fixtures so contributors can explore the UI, tests, and agent behavior without first supplying a live LLM/GitHub token. Document which commands need network/credentials.
 5. **Add maintainership basics.** Add issue and PR templates, a Code of Conduct, support expectations, and a security reporting contact/process the owner can actually monitor. State supported Node/pnpm versions, expected test evidence, and how to propose an ADR.
 6. **Strengthen repeatable validation.** CI currently runs install, typecheck, Vitest, and build. Add integration tests for schema migrations and task recovery; API/contract fixtures; Playwright smoke for auth/discovery/project/chat/EN-FA/mobile; accessibility and basic visual checks. Run the existing smoke scripts in a controlled CI job where practical.
-7. **Make data and privacy policy explicit.** Explain GitHub collection sources/limits, what is sent to the configured LLM provider, retention/deletion, summaries generated by one owner and shared within a deployment, and what is never collected. Do not publish private repository material, personal activity, server credentials, or stage reports.
-8. **Provide a supportable release path.** Document migration/rollback, backup/restore, supported deployment shape, known limits, and how to upgrade from the current demo schema. Keep a small, tested install path; do not promise multi-tenant SaaS.
+7. **Make data and privacy policy explicit.** Explain GitHub collection sources/limits, what is sent to each user's configured LLM provider, retention/deletion for uploads, public summary provenance, contribution-key accounting, and what is never collected. Keep public repository facts separate from private user chat, credentials, notes, and submitted code.
+8. **Provide a supportable release path.** Document migration/rollback, backup/restore, supported deployment shape, known limits, and how to upgrade from the current demo schema. Keep a small, tested install path; public read access and account-scoped user features are now the target, while organization/team SaaS and platform-funded inference remain out of scope.
 
-A public source release need not wait for every post-v1 feature. It should, however, be clearly labeled as a personal/experimental self-hosted tool, include a license, avoid presenting unimplemented features as current, and give contributors a no-secrets way to verify changes.
+The source can be released before every product phase is complete, but an account-enabled public service needs real per-user isolation, BYOK boundaries, public/private API tests, and an explicit data policy. Keep shipped-versus-planned labels accurate; self-hosted single-user use remains supported as an initial deployment mode.
 
 ## F. Professional and portfolio value
 
@@ -222,9 +224,9 @@ Pair a short demo with a concise architecture diagram, security/data-boundary ex
 
 For LinkedIn/portfolio, the strongest story is not "used Next.js and Pi"; it is **how evidence, freshness, cost, isolation, and learning were designed together for a contributor's workflow**, including what was deliberately deferred and what the evaluation showed.
 
-## Prioritized roadmap
+## Earlier roadmap draft (superseded)
 
-This roadmap assumes **a self-hosted, single-owner personal product first**, with a public source release and no unattended GitHub writes. It is deliberately sequenced around truth and usefulness rather than feature count.
+The phased sequence below predates the owner's public-browse, per-account BYOK, community-funded summary, and private code-review clarifications. It is retained for audit history only. The authoritative forward plan is [`final-roadmap.md`](final-roadmap.md).
 
 ### Phase 0 — Product contract and open-source baseline (essential)
 
@@ -326,15 +328,9 @@ This roadmap assumes **a self-hosted, single-owner personal product first**, wit
 - **Do not** expand every profile section before evidence, freshness, and claim validation work.
 - **Do not** treat PWA offline behavior as more important than current data, valid citations, and a complete research-to-contribution loop.
 
-## Questions that materially affect later phases
+## Owner clarifications incorporated
 
-The roadmap can proceed with the defaults in bold; answers are needed before the relevant phase, not before fixing documentation or tool/data mismatches.
-
-1. **First public product target:** self-hosted, one owner per installation (**recommended**) or a hosted multi-user service? The schema and current auth strongly favor the former. A hosted service changes isolation, account, chat, data ownership, abuse, and support scope.
-2. **Agent authority:** read-only investigation plus user-reviewed local drafts (**recommended**), or should a later version ever write to GitHub? This assessment assumes no unattended GitHub write actions.
-3. **Personalization input:** manually entered learning goals/preferences (**recommended**) or opt-in GitHub OAuth/star import as an onboarding source? Both should be inspectable and deletable; no hidden behavioral profiling is assumed.
-4. **Shared summary pool:** should summaries be shared only inside each self-hosted installation (**recommended**) or eventually across independent users/instances? Cross-instance sharing needs explicit attribution, privacy, licensing, quality, and abuse policy.
-5. **License:** which license do you want before public source release (for example MIT or Apache-2.0)? This requires your choice; no license has been selected in this assessment.
+The owner has selected a public-read/account-enabled product direction, per-user BYOK for private AI interactions, an opt-in capped shared-summary contribution model, a read-only agent, private code-upload feedback without repository mutation, and the MIT license. Remaining implementation choices (sign-in method, exact quota period/caps, contributor attribution, pool federation, and upload retention) are listed with defaults in [`final-roadmap.md`](final-roadmap.md).
 
 ## Audit references
 

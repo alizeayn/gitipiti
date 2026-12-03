@@ -1,6 +1,6 @@
 # ADR-0004 — Authentication and Credential Management
 
-- **Status:** Proposed
+- **Status:** Proposed; its single-owner bootstrap assumption is superseded by the owner-confirmed direction in [ADR-0010](0010-public-browse-user-ownership-and-summary-contributions.md)
 - **Date:** 2026-11-30
 - **Deciders:** Project owner
 - **Related:** [`spec.md`](../../../spec.md) §5.10, §5.13, §17; [`llm-configuration.md`](../llm-configuration.md)

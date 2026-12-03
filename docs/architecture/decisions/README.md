@@ -12,6 +12,10 @@ Proposed ADRs are for owner review; update the status when accepted.
 | [0004](0004-authentication-and-secrets.md) | Authentication and credential management | Proposed |
 | [0005](0005-llm-configuration-and-background-processing.md) | LLM configuration and durable background processing | Proposed |
 | [0006](0006-shared-server-isolation.md) | Shared test server isolation and deployment | Proposed |
+| [0007](0007-discovery-scaling-and-recommendations.md) | Scale discovery asynchronously and personalize with explicit exploration | Accepted |
+| [0008](0008-performance-and-freshness.md) | Freshness, bounded parallelism, and cached snapshots | Accepted |
+| [0009](0009-shared-summary-pool-and-explicit-regeneration.md) | Shared summary pool and explicit owner-funded regeneration | Accepted |
+| [0010](0010-public-browse-user-ownership-and-summary-contributions.md) | Public browse, user ownership, and shared summary contributions | Proposed |
 
 ## Template
 

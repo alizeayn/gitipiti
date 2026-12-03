@@ -9,7 +9,7 @@
 | Working name | Gitipiti (branding not final) |
 | Repository | <https://github.com/alizeayn/gitipiti> |
 | Document type | Living specification; updated at every stage |
-| Related documents | [`AGENT.md`](AGENT.md), [`docs/product/vision-and-roadmap.md`](docs/product/vision-and-roadmap.md), [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md), [`docs/architecture/overview.md`](docs/architecture/overview.md), [`docs/architecture/decisions/`](docs/architecture/decisions/), [`docs/database/schema-draft.md`](docs/database/schema-draft.md), [`docs/i18n/rtl-guidelines.md`](docs/i18n/rtl-guidelines.md), [`docs/operations/deployment.md`](docs/operations/deployment.md) |
+| Related documents | [`AGENT.md`](AGENT.md), [`docs/product/final-roadmap.md`](docs/product/final-roadmap.md), [`docs/product/vision-and-roadmap.md`](docs/product/vision-and-roadmap.md), [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md), [`docs/architecture/overview.md`](docs/architecture/overview.md), [`docs/architecture/decisions/`](docs/architecture/decisions/), [`docs/database/schema-draft.md`](docs/database/schema-draft.md), [`docs/i18n/rtl-guidelines.md`](docs/i18n/rtl-guidelines.md), [`docs/operations/deployment.md`](docs/operations/deployment.md) |
 
 ---
 
@@ -35,8 +35,9 @@ requirement applies.
 > **Status-reading note:** this specification contains the long-term target and
 > historical proposals; it is not a feature-completion checklist. For shipped
 > behavior, consult [`implementation-status.md`](docs/architecture/implementation-status.md).
-> For current product identity, prioritization, and the forward roadmap, consult
-> [`docs/product/vision-and-roadmap.md`](docs/product/vision-and-roadmap.md).
+> For the owner-confirmed product direction, public/private data boundaries,
+> and forward roadmap, consult [`docs/product/final-roadmap.md`](docs/product/final-roadmap.md).
+> The earlier assessment is [`docs/product/vision-and-roadmap.md`](docs/product/vision-and-roadmap.md).
 > The initial stage sequence in §22 is retained as project history and is
 > superseded by that current roadmap.
 
@@ -46,10 +47,7 @@ requirement applies.
 
 ### 1.1 One-sentence description
 
-Gitipiti is a personal, bilingual web application that discovers GitHub
-projects, explains them with evidence, lets the user investigate their real
-code and development activity through a project-scoped AI agent, and helps the
-user find open-source projects where their contribution can be meaningful.
+Gitipiti is a bilingual, public-read web application for discovering and understanding GitHub projects, paired with private, account-based AI research and learning tools that help users move toward meaningful open-source contributions.
 
 ### 1.2 The problem
 
@@ -92,11 +90,33 @@ A typical day:
 
 ### 1.4 Long-term outcome
 
-The user builds a durable, personal map of the open-source ecosystem: projects
-they understand, maintainers they follow, contributions they have made, and a
-portfolio of work that strengthens their professional profile. The application
-should remain useful as a daily tool, not become a demo that is impressive for
-a week.
+Users build durable maps of open-source projects, understand how engineering
+communities evolve, and gain the confidence to contribute. Gitipiti combines
+publicly browsable, evidence-backed summaries with private, user-owned research,
+AI conversations, submitted-code feedback, learning notes, and contribution
+progress.
+
+### 1.5 Owner-confirmed product contract
+
+The owner has clarified the target beyond the original single-owner brief:
+
+- Anyone may browse explicitly published repository summaries and discovery
+  feeds without an account.
+- Accounts are required for chats, saved conversations, personalization,
+  uploads, and AI-powered interactions. Each user's own API key funds their
+  private AI requests; there is no anonymous AI use or platform-key fallback.
+- Public summary versions form a shared pool. Shared generation may use a
+  contributor's key only after separate opt-in and within hard task and
+  token/spend limits. Personal chat consent does not imply summary contribution.
+- The Pi Agent is a read-only technical mentor. It must not edit a repository,
+  execute arbitrary code, or perform GitHub writes. User code may later be
+  submitted for isolated analysis and recommendations only.
+- The selected source license is MIT; see [`LICENSE`](LICENSE). It does not
+  license third-party GitHub content or user-submitted code.
+
+This contract supersedes conflicting single-user, owner-only, and no-account
+assumptions in older sections of this draft. The implementation path is in
+[`docs/product/final-roadmap.md`](docs/product/final-roadmap.md).
 
 ---
 
@@ -130,8 +150,10 @@ These are deliberately out of scope for v1. They may return later.
 - Supporting every language and framework with equal depth. Coverage will be
   strongest for common languages and will degrade gracefully.
 - A mobile-native application. The PWA is the mobile product.
-- Multi-tenant SaaS billing, organizations, or team workspaces. The data model
-  should not prevent them, but v1 is single-user (or invite-only).
+- Organization/team workspaces and platform-funded AI. The initial public
+  service is account-based with public reads and user-owned BYOK; each account
+  pays for its own interactions. Shared summary generation is a separate,
+  opt-in contribution path with hard user limits, not general platform billing.
 - Perfect real-time sync with GitHub. Near-real-time freshness on demand plus a
   daily refresh is sufficient.
 
@@ -162,33 +184,38 @@ These are deliberately out of scope for v1. They may return later.
 
 ### 3.1 Users
 
-**CORE:** The application must have login and authentication. The immediate
-user is the project owner. The application may eventually be published as an
-open-source project and used by others, but v1 is not a SaaS.
+**CORE (owner-confirmed):** The public product allows anonymous read access to
+published repository knowledge. An account is required for private or costly
+features, including AI chat, saved conversations, personalization, and code
+uploads. Each account owns its credentials and private records.
 
-**PROPOSED:** Model the application as single-tenant by default but keep user
-IDs on all user-specific records. The first account is created through a
-one-time bootstrap flow; public sign-up is disabled afterwards. A future
-invite-only or multi-user mode should require configuration and review, not a
-schema rewrite.
+**PROPOSED:** Use real user IDs and revocable database-backed sessions. The
+current single-owner demo migrates to a seeded account; it is not the target
+identity model. Public repository/summary records are shared, while chats,
+keys, saves, feedback, notes, uploads, and contribution progress are user-scoped.
+See the [final roadmap](docs/product/final-roadmap.md).
 
 ### 3.2 Roles
 
 | Role | Capabilities |
 |---|---|
-| Owner/Admin | Everything: settings, sync controls, LLM budget, user management, diagnostics. |
-| Member (future) | Own projects, preferences, chats; read shared repository cache. |
-| Service | Internal worker/agent identity; no browser session; scoped tokens only. |
+| Anonymous visitor | Read explicitly published public repositories, summaries, and discovery pages; no AI calls or user-data access. |
+| Authenticated user | Own chats, settings/keys, saved items, feedback, uploads, notes, and optional summary-contribution policy; read public knowledge. |
+| Operator/moderator | Operate discovery and publication workflows, respond to abuse/privacy reports; no access to private user content except audited support procedures. |
+| Service | Internal worker/agent identity; no browser session; scoped, minimal credentials only. |
 
 ### 3.3 Data ownership
 
-- Repository metadata is shared cache keyed by GitHub repository ID.
-- A **project** is a user's tracked relationship to a repository. Feedback,
-  summaries chosen for display, chat threads, and memory belong to the project
-  and therefore to a user.
-- Generated summaries are keyed by repository revision and locale. They may be
-  reused across users only if the generation inputs are identical. In v1 there
-  is one user, so this is a design precaution rather than an optimization.
+- Repository metadata, evidence, and accepted summary versions are shared
+  public-repository knowledge keyed by GitHub repository ID and source revision.
+- A user's saved/feedback relationship to a repository is a separate private
+  row; it does not own the canonical repository or public summary.
+- Chats, settings, credentials, uploads, notes, learning profile, and
+  contribution progress are private to the authenticated user.
+- A shared-summary task funded by a user's key records that user and reserved
+  quota for accounting, but the validated result is public only after the
+  publication checks and according to explicit attribution preference.
+- User uploads and personal prompts are never inputs to public summaries.
 
 ---
 
@@ -213,7 +240,7 @@ schema rewrite.
 | Processing task | A durable unit of background work for a repository revision (metadata, workspace, one summary section, one translation, etc.). |
 | Processing state | The aggregate status shown to the user for a repository or project (discovered, queued, processing, ready, partial, failed, stale). |
 | LLM purpose | A logical use of the model (discovery summary, project profile, agent chat, translation, utility). Each purpose can have its own model configuration. |
-| LLM profile | The owner-managed set of provider, credential reference, per-purpose model choices, thinking levels, and limits. |
+| LLM profile | The user-managed set of provider, credential reference, per-purpose model choices, thinking levels, and limits. Shared-summary contribution policy is separate. |
 | Provider state | A shared health/circuit-breaker record for the LLM provider (healthy, degraded, blocked, reason, reset time). |
 
 ---
@@ -550,14 +577,17 @@ virtualization. Performance budgets are enforced in CI.
 
 **CORE.** The application must have a login and authentication system.
 
-**PROPOSED.** Better Auth with email/password and optional GitHub OAuth. Database
-sessions, secure cookies, CSRF protection, rate limiting, and a single-user
-bootstrap. TOTP two-factor authentication is a later enhancement. See ADR-0004.
+**PROPOSED.** Use database-backed, revocable sessions with secure cookies,
+CSRF protection, abuse/rate limits, and user IDs enforced in the service/data
+layer. Anonymous access is read-only and limited to published public
+repositories and summaries. Sign-in is required for chat, saved conversations,
+personalization, uploads, and AI calls. GitHub OAuth may be optional and must
+request no repository-write scopes. See ADR-0004 and the [final roadmap](docs/product/final-roadmap.md).
 
 **Acceptance criteria**
 
-- Unauthenticated users cannot read projects, chats, summaries, settings, or
-  internal APIs.
+- Unauthenticated users can read only explicitly published public records and
+  cannot read chats, settings, saved state, private API data, or internal APIs.
 - Sessions can be revoked; logout invalidates the server-side session.
 - Password reset and email verification flows work when SMTP is configured.
 - Open redirects, CSRF, session fixation, and brute-force attempts are covered
@@ -603,26 +633,30 @@ a small admin area restricted to the owner.
 
 ### 5.13 FR-13 — LLM settings and model management
 
-**CORE.** The owner must be able to manage the LLM configuration from the
-application, including on mobile, without editing `.env`. Required operations:
+**CORE (owner-confirmed).** Each authenticated user can manage their own LLM
+configuration from the application, including on mobile, without editing
+`.env`. Personal interactions use only that user's selected key. Shared-summary
+contribution requires a separate explicit opt-in and hard limits. Required
+operations:
 
-- Add or update the OpenCode Go API key.
+- Add, validate, replace, and revoke the user's own provider API key.
 - Change the default LLM model.
 - Configure a separate model for discovery/trending summaries versus other
   application features (for example, deep project profiles and agent chat).
 - Recover from an invalid key or exhausted credits by updating the key and
   resuming work.
 
-**PROPOSED.** An owner-only Settings area with an encrypted credential store and
-per-purpose model configuration:
+**PROPOSED.** A user-scoped Settings area with an encrypted credential store,
+per-purpose model configuration, and a clear separation between private AI use
+and shared-summary contribution:
 
 - The API key is encrypted at rest with AES-256-GCM using a master key supplied
   through `LLM_CREDENTIAL_ENCRYPTION_KEY` (or a secret manager in production).
   Only a masked suffix is returned to the browser. The plaintext key is never
   logged, sent to the agent, or included in a prompt.
-- The environment variable `OPENCODE_API_KEY` is a bootstrap/fallback
-  credential. If a database credential exists and is active, it wins. The UI can
-  import the environment credential once, then manage it independently.
+- The environment variable `OPENCODE_API_KEY` may bootstrap a self-hosted
+  seeded account only. It must never become an implicit fallback for another
+  user's personal interaction or a shared-summary task.
 - Saving a new key validates it first, then activates it atomically. If
   validation fails, the previous working key remains active and the error is
   shown. Keys are versioned to allow rollback.
@@ -637,7 +671,9 @@ per-purpose model configuration:
   by an older model.
 - A provider health panel shows the last validation, last error category,
   remaining budget/credits if available, and a "Test connection" action.
-- All settings changes are audited.
+- All settings changes are audited per user. Shared-summary generation is off
+  by default and has a separate, atomically enforced contributor quota and
+  usage ledger.
 
 **Acceptance criteria**
 
@@ -2691,7 +2727,11 @@ stages are already complete. The current prioritized roadmap is
 
 ---
 
-## 23. Initial decisions proposed for approval
+## 23. Initial decisions from the first planning pass (historical)
+
+The table below records the original technical proposals; it is not the current
+product contract. Reconcile each remaining technical choice against the
+owner-confirmed [final roadmap](docs/product/final-roadmap.md).
 
 | ID | Decision | Recommendation | Confidence | Alternatives |
 |---|---|---|---|---|
@@ -2712,7 +2752,11 @@ stages are already complete. The current prioritized roadmap is
 
 ---
 
-## 24. Open questions for the owner
+## 24. Open questions from the initial planning pass (historical)
+
+The owner has since answered the main product-direction questions. The
+remaining decisions for implementation are listed in
+[`docs/product/final-roadmap.md`](docs/product/final-roadmap.md).
 
 These need answers before or during Stage 1. Recommended defaults are given so
 work can proceed if no preference is expressed.

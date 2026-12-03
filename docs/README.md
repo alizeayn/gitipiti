@@ -8,7 +8,8 @@ live outside this directory in `reports/` and are intentionally not published.
 
 | Document | Purpose |
 |---|---|
-| [`product/vision-and-roadmap.md`](product/vision-and-roadmap.md) | Product assessment, refined vision, capability gaps, open-source readiness, and prioritized roadmap. |
+| [`product/vision-and-roadmap.md`](product/vision-and-roadmap.md) | Current-state product assessment, capability gaps, open-source readiness, and portfolio guidance. |
+| [`product/final-roadmap.md`](product/final-roadmap.md) | Owner-confirmed public/private product direction, data boundaries, BYOK contribution model, and phased roadmap. |
 | [`../spec.md`](../spec.md) | Living product and technical specification. |
 | [`../AGENT.md`](../AGENT.md) | Engineering standards, workflow, and non-negotiables. |
 | [`architecture/overview.md`](architecture/overview.md) | System context, components, boundaries, data flows. |
@@ -58,3 +59,4 @@ not create empty placeholder documents without content.
 | [0007](architecture/decisions/0007-discovery-scaling-and-recommendations.md) | Scale discovery asynchronously and personalize with explicit exploration | Accepted |
 | [0008](architecture/decisions/0008-performance-and-freshness.md) | Freshness, bounded parallelism, and cached snapshots | Accepted |
 | [0009](architecture/decisions/0009-shared-summary-pool-and-explicit-regeneration.md) | Shared summary pool and explicit regeneration | Accepted |
+| [0010](architecture/decisions/0010-public-browse-user-ownership-and-summary-contributions.md) | Public browse, user ownership, and shared summary contributions | Proposed |

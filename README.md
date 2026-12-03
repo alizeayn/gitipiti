@@ -1,7 +1,7 @@
 # Gitipiti
 
-> A personal GitHub intelligence and open-source contribution workbench.
-> Working name; branding is not final.
+> An evidence-led guide to open-source projects and a private workspace for learning how to contribute.
+> The current app is a self-hosted demo; public browsing and account-based features are the target direction.
 
 Gitipiti collects candidates from GitHub Trending, Explore, Search, and manual
 repository intake into a personal catalog. It generates bilingual first-pass
@@ -94,11 +94,13 @@ All proposed decisions, alternatives, and open questions are recorded in
 
 ```text
 .
+├── LICENSE                     # MIT license for project source/documentation
 ├── spec.md                     # Living product and technical specification
 ├── AGENT.md                    # Engineering standards and agent instructions
 ├── AGENTS.md                   # Pi context-file compatibility pointer
 ├── docs/                       # Official technical documentation (published)
 │   ├── architecture/           # System architecture and ADRs
+│   ├── product/                # Product assessment and final roadmap
 │   ├── database/               # Data model and schema notes
 │   ├── i18n/                   # Locale, RTL, and bidi guidelines
 │   ├── operations/             # Deployment and runbooks
@@ -129,7 +131,8 @@ See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
 - [Mobile UX guidelines](docs/ui/mobile-ux.md)
 - [Deployment and operations](docs/operations/deployment.md)
 - [Implementation status](docs/architecture/implementation-status.md)
-- [Product assessment and roadmap](docs/product/vision-and-roadmap.md)
+- [Product assessment](docs/product/vision-and-roadmap.md)
+- [Final proposed product roadmap](docs/product/final-roadmap.md)
 
 ## Development
 
@@ -142,9 +145,10 @@ its own pinned Pi Agent inside its own container.
 
 Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request. Never
 publish credentials, repository contents from private sources, or generated
-reports. The project license and a public security policy must be finalized
-before the repository is made public.
+reports. Report security issues through [`SECURITY.md`](SECURITY.md).
 
 ## License
 
-TBD. A license must be chosen before the repository is made public.
+The project's source code and documentation are licensed under the [MIT
+License](LICENSE). This does not grant rights to third-party GitHub content,
+repository snapshots, or user-submitted code.

@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed design for review |
-| Stage | Stage 0 |
+| Status | Proposed per-user BYOK target; current demo remains single-owner |
+| Stage | v0.6.0 demo → account-enabled public target |
 | Related | [`spec.md`](../../spec.md) §11, §13, §17; [background processing](background-processing.md); ADR-0005 |
 
 ---
@@ -39,8 +39,10 @@ should use the provider/model abstraction rather than hard-coding URLs.
 | `translation` | EN↔FA content generation | `mimo-v2.6-flash` | `low` |
 | `utility` | Labels/classification/extraction | `mimo-v2.6-flash` | `off` |
 
-The owner can set a different model for discovery/summarization than for other
-features. The Settings UI presents:
+Each authenticated user can set a different model for personal discovery,
+summarization, and chat features. Shared-summary contributions have a separate
+model/purpose selection and budget and remain disabled unless the user opts in.
+The Settings UI presents:
 
 1. A default model for all purposes.
 2. Optional per-purpose overrides (discovery, project profile, agent, translation,
@@ -64,7 +66,7 @@ is a configuration choice, not a code change.
 | Column | Purpose |
 |---|---|
 | `id` | UUID. |
-| `user_id` | Owner (v1 single user; future per-user). |
+| `user_id` | The account that owns this credential; current demo maps to one seeded user. |
 | `provider` | `opencode-go`. |
 | `label` | Human-readable label. |
 | `ciphertext` | AES-256-GCM encrypted key. |
@@ -77,8 +79,7 @@ is a configuration choice, not a code change.
 | `last_error_category` | Sanitized error category. |
 | `created_at`, `updated_at`, `rotated_at` | Audit. |
 
-The plaintext key exists only in memory during a request. It is never returned by
-the API, logged, cached in the browser/service worker, or sent to the agent.
+The plaintext key is never returned by the API, logged, cached in the browser/service worker, included in prompts, or returned by a tool. The current demo passes the selected key in its authenticated internal run request and holds it in the agent process to call the provider. Before a hosted multi-user release, prefer a credential broker or short-lived inference capability so a shared agent process never receives a reusable account key; if direct delivery remains necessary, isolate runs and clear runtime state rigorously.
 
 ### 3.2 Master key
 
@@ -91,16 +92,14 @@ the API, logged, cached in the browser/service worker, or sent to the agent.
 - Startup validation rejects a missing, malformed, or known-default key in
   production.
 
-### 3.3 Environment fallback
+### 3.3 Environment bootstrap
 
-- `OPENCODE_API_KEY` is a bootstrap/fallback credential for first boot, local
-  development, CI, and recovery.
-- If an active database credential exists, it wins.
-- The Settings UI can import the environment credential once, after which it is
-  encrypted and managed independently.
-- Removing the database credential falls back to the environment credential only
-  if the owner explicitly enables that behavior; otherwise the provider is
-  marked `blocked`.
+- `OPENCODE_API_KEY` may bootstrap a self-hosted seeded admin account for local
+  development, CI, or recovery.
+- In a hosted multi-user service it is never an implicit fallback for another
+  user's personal interaction or a shared-summary contribution.
+- A user's own key is encrypted and managed independently. Removing or revoking
+  it blocks that user's requests; it does not switch them to an operator key.
 
 ---
 
@@ -108,7 +107,7 @@ the API, logged, cached in the browser/service worker, or sent to the agent.
 
 ```mermaid
 sequenceDiagram
-    participant O as Owner
+    participant O as Authenticated user
     participant Web as Web API
     participant DB as PostgreSQL
     participant P as OpenCode Go
