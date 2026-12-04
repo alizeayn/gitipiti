@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] — 2026-12-03
+
+### Added
+
+- Deterministic chat intent and answer-depth detection covering overview, architecture, implementation, issue, pull-request, contribution, and usage questions.
+- Depth-aware mentor guidance: foundational answers define context, intermediate answers connect components, and advanced answers trace implementation and design reasoning.
+- Intent/depth metadata is passed to the agent and recorded in run logs without exposing it in answers.
+
+### Changed
+
+- The repository agent now synthesizes a coherent explanation before writing, instead of presenting retrieved fragments as a sequence of file observations.
+- Answers are instructed to open with a direct response, connect evidence into one narrative, distinguish verified facts from inference, and end with a clear conclusion.
+- The final writing status now says “Synthesizing a coherent explanation.”
+- Source references are grouped under a visible **Sources** label beneath each answer.
+
+### Verification
+
+- 79 unit tests / 21 files, typecheck, build, and deployed chat smoke.
+
 ## [0.7.2] — 2026-12-03
 
 ### Changed

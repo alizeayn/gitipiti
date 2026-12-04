@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | v0.7.2 Phase Zero demo; evolving |
+| Status | v0.8.0 demo; evolving |
 | Related | [`AGENT.md`](../../AGENT.md), [`spec.md`](../../spec.md), [`deployment.md`](../operations/deployment.md) |
 
 This document describes the currently implemented demo, not only the target
@@ -223,7 +223,7 @@ These are deliberate demo shortcuts; the current product assessment and implemen
 | Historical discovery | Per-run candidate/source observations; no historical star series yet | Dated snapshots and comparable velocity signals |
 | i18n | Cookie-based EN/FA with explicit direction | next-intl routing, catalogs, full test suite |
 | PWA | Standalone manifest, service-worker static/navigation fallback, safe areas; offline edge cases remain | Hardened install/update/offline flow and broader E2E coverage |
-| Tests | 74 unit tests (20 files) plus HTTP/chat/discovery smoke scripts | Integration/E2E/visual/accessibility/agent evals |
+| Tests | 80 unit tests (21 files) plus HTTP/chat/discovery smoke scripts | Integration/E2E/visual/accessibility/agent evals |
 
 Do not treat the demo shortcuts as the final architecture; the target remains
 [`spec.md`](../../spec.md).

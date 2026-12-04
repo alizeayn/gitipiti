@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSystemPrompt, extractCitations } from "../lib/chat";
+import { detectChatIntent } from "../lib/chat-intent";
 import type { Project } from "../lib/types";
 
 const project: Project = {
@@ -63,7 +64,18 @@ describe("chat helpers", () => {
     expect(prompt).toContain("Persian");
     expect(prompt).toContain("read-only");
     expect(prompt).toContain("Do not write");
+    expect(prompt).toContain("technical mentor");
+    expect(prompt).toContain("Question profile: general / intermediate");
+    expect(prompt).toContain("Do not write a sequence of disconnected");
     expect(prompt).not.toContain("list_releases");
     expect(prompt).not.toContain("list_commits");
+  });
+
+  it("injects depth and intent guidance into the system prompt", () => {
+    const intent = detectChatIntent("Trace how `prepareWorkspace` preserves quota under concurrency.");
+    const prompt = buildSystemPrompt(project, "en", [], intent);
+    expect(prompt).toContain("implementation / advanced");
+    expect(prompt).toContain("Trace the actual control/data flow");
+    expect(prompt).toContain("Locate the behavior");
   });
 });

@@ -169,4 +169,15 @@ describe("workspace tools", () => {
       tool("read_file").execute("call", { path: "../outside.txt" }, undefined, undefined, {} as never),
     ).rejects.toThrow(/outside/i);
   });
+
+  it("stops read/search tools when the run is aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      tool("search_code").execute("call", { query: "function" }, controller.signal, undefined, {} as never),
+    ).rejects.toThrow(/cancelled/i);
+    await expect(
+      tool("read_file").execute("call", { path: "src/core.ts" }, controller.signal, undefined, {} as never),
+    ).rejects.toThrow(/cancelled/i);
+  });
 });

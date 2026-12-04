@@ -12,6 +12,7 @@ import {
   updateThreadWorkspaceRevision,
 } from "@/lib/chat";
 import { enqueueWorkspace, getWorkspace } from "@/lib/workspace";
+import { detectChatIntent } from "@/lib/chat-intent";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -60,6 +61,7 @@ export async function POST(
     return NextResponse.json({ error: { code: "invalid_message" } }, { status: 400 });
   }
   const locale = body.locale === "fa" ? "fa" : "en";
+  const intentResult = detectChatIntent(message);
 
   const workspace = await getWorkspace(project.id);
   if (workspace?.status === "failed") {
@@ -111,7 +113,9 @@ export async function POST(
         model,
         thinkingLevel: process.env.LLM_AGENT_THINKING_LEVEL || "medium",
         apiKey,
-        systemPrompt: buildSystemPrompt(project, locale, workspace.excluded_paths ?? []),
+        systemPrompt: buildSystemPrompt(project, locale, workspace.excluded_paths ?? [], intentResult),
+        intent: intentResult.intent,
+        depth: intentResult.depth,
         message: `${locale === "fa"
           ? "پاسخ را به فارسی بده؛ کد، مسیرها و نام‌های فنی را انگلیسی نگه دار."
           : "Answer in English; keep code, paths, and technical identifiers in English."}\n\n${message}`,

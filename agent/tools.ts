@@ -7,8 +7,14 @@ const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", "co
 const MAX_READ_BYTES = 48_000;
 const MAX_READ_LINES = 500;
 const MAX_MATCHES = 120;
-const MAX_FILES_SCANNED = 6_000;
+const MAX_FILES_SCANNED = 2_500;
+const MAX_SEARCH_FILE_BYTES = 500_000;
+const MAX_SEARCH_MS = 10_000;
 const MAX_LIST_ENTRIES = 300;
+
+function throwIfAborted(signal: AbortSignal | undefined) {
+  if (signal?.aborted) throw new Error("Tool execution was cancelled");
+}
 
 function inside(root: string, candidate: string): boolean {
   return candidate === root || candidate.startsWith(root + path.sep);
@@ -58,12 +64,20 @@ type PullRecord = {
   updatedAt: string | null;
 };
 
-async function walk(root: string, callback: (file: string, relative: string) => Promise<boolean>) {
+async function walk(
+  root: string,
+  callback: (file: string, relative: string) => Promise<boolean>,
+  options: { signal?: AbortSignal; deadline?: number } = {},
+): Promise<boolean> {
   let scanned = 0;
   async function visit(dir: string): Promise<boolean> {
+    throwIfAborted(options.signal);
+    if (options.deadline && Date.now() > options.deadline) return false;
     const entries = await readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
+      throwIfAborted(options.signal);
       if (scanned >= MAX_FILES_SCANNED) return false;
+      if (options.deadline && Date.now() > options.deadline) return false;
       if (entry.isSymbolicLink()) continue;
       const full = path.join(dir, entry.name);
       const relative = path.relative(root, full);
@@ -125,11 +139,14 @@ export function createWorkspaceTools(workspacePath: string, data: WorkspaceDataO
     }),
     execute: async (_id, params, _signal) => {
       await init;
+      throwIfAborted(_signal);
       const absolute = await safePath(root, params.path);
       const info = await stat(absolute);
       if (!info.isFile()) throw new Error("Not a regular file");
       if (info.size > 2_000_000) throw new Error("File is too large to read directly");
+      throwIfAborted(_signal);
       const buffer = await readFile(absolute);
+      throwIfAborted(_signal);
       if (looksBinary(buffer)) throw new Error("Binary files are not supported");
       const lines = buffer.toString("utf8").split("\n");
       const start = Math.max(0, (params.offset ?? 1) - 1);
@@ -159,6 +176,7 @@ export function createWorkspaceTools(workspacePath: string, data: WorkspaceDataO
     }),
     execute: async (_id, params, _signal) => {
       await init;
+      throwIfAborted(_signal);
       let regex: RegExp;
       try {
         regex = new RegExp(params.query, params.caseSensitive ? "g" : "gi");
@@ -166,11 +184,14 @@ export function createWorkspaceTools(workspacePath: string, data: WorkspaceDataO
         regex = new RegExp(params.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), params.caseSensitive ? "g" : "gi");
       }
       const matches: string[] = [];
-      await walk(root, async (absolute, relative) => {
-        if (matches.length >= MAX_MATCHES) return false;
+      const deadline = Date.now() + MAX_SEARCH_MS;
+      const completed = await walk(root, async (absolute, relative) => {
+        throwIfAborted(_signal);
+        if (matches.length >= MAX_MATCHES || Date.now() > deadline) return false;
         const info = await stat(absolute);
-        if (info.size > 1_500_000) return true;
+        if (info.size > MAX_SEARCH_FILE_BYTES) return true;
         const buffer = await readFile(absolute);
+        throwIfAborted(_signal);
         if (looksBinary(buffer)) return true;
         const lines = buffer.toString("utf8").split("\n");
         for (let index = 0; index < lines.length; index += 1) {
@@ -181,13 +202,15 @@ export function createWorkspaceTools(workspacePath: string, data: WorkspaceDataO
           }
         }
         return matches.length < MAX_MATCHES;
-      });
+      }, { signal: _signal, deadline });
+      const notes = [];
+      if (!completed) notes.push("Search stopped at its time/file limit; refine the query or read a specific file for complete coverage.");
       return {
         content: [{
           type: "text",
-          text: matches.length
+          text: `${matches.length
             ? `Matches (${matches.length}):\n${matches.join("\n")}`
-            : "No matches found in the project workspace.",
+            : "No matches found in the project workspace."}${notes.length ? `\n\n${notes.join("\n")}` : ""}`,
         }],
         details: {},
       };
@@ -203,6 +226,7 @@ export function createWorkspaceTools(workspacePath: string, data: WorkspaceDataO
     }),
     execute: async (_id, params, _signal) => {
       await init;
+      throwIfAborted(_signal);
       const absolute = await safePath(root, params.path ?? ".");
       const info = await lstat(absolute);
       if (!info.isDirectory()) throw new Error("Not a directory");

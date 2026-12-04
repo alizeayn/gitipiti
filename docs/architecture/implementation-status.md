@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | v0.7.2 Phase Zero — public previews, paginated discovery, reusable/budgeted summaries; deployed |
+| Status | v0.8.0 — coherent mentor-style repository answers; deployed |
 | Last updated | 2026-12-03 |
 | Canonical deployment | <https://gitipiti.alizeynali.ir> |
 | Target architecture | [`spec.md`](../../spec.md), [ADRs](decisions/) |
@@ -10,7 +10,7 @@
 
 ---
 
-## 1. Implemented in v0.7.2
+## 1. Implemented in v0.8.0
 
 | Area | Implemented |
 |---|---|
@@ -30,14 +30,14 @@
 | Repository activity | Separate issue/PR metadata lane, bounded at 500 each; no discussion/review/contributor history yet |
 | Agent | Persistent isolated Pi service, read-only workspace tools, authenticated activity API, project sessions, run-scoped key, runtime cache |
 | Workspace | Cached mirror, depth-1 HEAD no-op checks, versioned snapshots (context v4), nested `.repos` exclusion, stale-snapshot pruning, quota estimates, atomic replacement |
-| Chat | `/chat` landing, searchable switcher, immersive conversation, SSE, citations, scroll anchoring |
+| Chat | `/chat` landing, searchable switcher, immersive conversation, SSE, citations, scroll anchoring; deterministic intent/depth guidance; mentor-style synthesis; Sources group |
 | Rendering | Sanitized GFM Markdown, LTR code blocks, responsive tables, bidi isolation, EN/FA |
 | LLM settings | Encrypted owner key, validation, per-purpose models, provider status, retry/resume |
 | UI | Neutral GitHub-inspired responsive interface; preview/login navigation for anonymous users; 320–430 px checked |
 | Saved/PWA | Owner bookmarks; standalone manifest, service worker, iOS metadata, safe areas |
 | Shared pool | Canonical shared summaries, immutable versions, model/owner attribution, explicit regeneration, no auto regeneration on push |
 | Ops | Dedicated Compose stack, resource limits, loopback web, nginx/TLS, health, structured logs |
-| Tests | 74 unit tests / 20 files, HTTP/chat/discovery smokes, typecheck/build |
+| Tests | 80 unit tests / 21 files, HTTP/chat/discovery smokes, typecheck/build |
 
 ---
 
@@ -65,12 +65,14 @@
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Pass |
-| `pnpm test` | **74 tests / 20 files pass** |
+| `pnpm test` | **80 tests / 21 files pass** |
 | `pnpm build` | Pass (Next.js standalone) |
 | Domain/TLS | `https://gitipiti.alizeynali.ir`; Let's Encrypt certificate valid to 2027-03-03; HTTP redirects to HTTPS |
 | Public previews | Anonymous project page contains no generated summary text; same page authenticated contains it |
 | Missing-summary UX | Header + empty-state Generate summary; no queued/preparing skeleton or hover copy |
 | Summary preflight | Missing key/provider/model return setup guidance; exhausted budget returns `blocked` without queueing |
+| Answer quality | Intent/depth logged for overview/foundational, architecture/advanced, implementation/advanced; basic, advanced, and negative-premise answers were coherent and cited |
+| Agent tool stability | Search bounded to 10 s / 2,500 files / 500 KB; read/search/list honor aborts |
 | Login return | Auth login with `next=/project/:id` redirects to that project; external/backslash paths are rejected |
 | Pagination | Public cursor walk returned **911 unique projects in 10 requests**, proving the feed is no longer capped at 500 |
 | Cache reuse | Current project regeneration returned `status: cached`; `llm_calls` count stayed **2680 → 2680** |
@@ -86,8 +88,8 @@
 | App-store chat smoke | Workspace ready, streamed answer, 2 tools, first token 9.8 s, total 12.9 s, citations + persistence pass |
 | T3 Code chat | 2 tools, first token 10.1 s, total 12.5 s, cited answer returned; conversation workflow works |
 | Workspace pruning | Worker startup removed 4 stale snapshots; quota cleanup and immediate previous-snapshot removal added |
-| Deployment | v0.7.2 web/worker/agent running; Postgres healthy; disk checked after image/cache prune |
-| Release | v0.7.2 tag `62fe09c`; CI run `47352957629` and Release run `47353000885` succeeded |
+| Deployment | v0.8.0 web/worker/agent running; Postgres healthy |
+| Release | v0.7.2 verified; v0.8.0 response-quality release follows |
 
 ---
 

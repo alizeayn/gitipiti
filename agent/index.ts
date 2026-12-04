@@ -41,6 +41,8 @@ const requestSchema = z.object({
   systemPrompt: z.string().min(1).max(40_000),
   message: z.string().min(1).max(20_000),
   locale: z.enum(["en", "fa"]).default("en"),
+  intent: z.string().min(1).max(40).optional(),
+  depth: z.enum(["foundational", "intermediate", "advanced"]).optional(),
 });
 
 let active = 0;
@@ -65,7 +67,7 @@ function statusText(locale: "en" | "fa", phase: string, detail?: string) {
     searching: "Searching the repository",
     structure: "Inspecting the project structure",
     reviewing: "Reviewing issues and pull requests",
-    analyzing: "Analyzing the findings",
+    analyzing: "Synthesizing a coherent explanation",
     writing: "Preparing the response",
     done: "Done",
   };
@@ -74,7 +76,7 @@ function statusText(locale: "en" | "fa", phase: string, detail?: string) {
     searching: "در حال جست‌وجو در مخزن",
     structure: "در حال بررسی ساختار پروژه",
     reviewing: "در حال بررسی issueها و pull requestها",
-    analyzing: "در حال تحلیل یافته‌ها",
+    analyzing: "در حال ترکیب یافته‌ها در یک توضیح منسجم",
     writing: "در حال آماده‌سازی پاسخ",
     done: "پایان",
   };
@@ -209,7 +211,7 @@ async function handleChat(req: IncomingMessage, res: ServerResponse) {
   let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
   let finished = false;
   let aborted = false;
-  log("run.start", { runId: body.runId, projectId: body.projectId, threadId: body.threadId, model: body.model });
+  log("run.start", { runId: body.runId, projectId: body.projectId, threadId: body.threadId, model: body.model, intent: body.intent, depth: body.depth });
   const watchdog = setTimeout(() => {
     log("run.watchdog", { runId: body.runId, projectId: body.projectId, threadId: body.threadId });
     process.exit(1);

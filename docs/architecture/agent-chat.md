@@ -96,6 +96,18 @@ The agent never receives a GitHub token or database URL.
 - Release/commit research is not currently exposed. Add it only after the data
   producer, freshness contract, and tests exist.
 - No bash, edit, write, codemode, MCP, or package installation.
+- Before each run, the web classifies the question into an intent and an
+  answer depth (foundational/intermediate/advanced) with
+  `lib/chat-intent.ts`. The system prompt receives depth-specific mentoring
+  guidance; the classification is logged with the run but never shown to the
+  user.
+- The mentor prompt requires a focused evidence set, a direct answer first,
+  synthesis across sources, explicit uncertainty/inference, and a conclusion.
+  Citations support the narrative; the agent must not produce a disconnected
+  tour of files.
+- Code search is bounded by a 10-second deadline, 2,500 files, and 500 KB per
+  file, and read/search/list tools honor run aborts. This keeps advanced
+  investigations from holding a run indefinitely.
 - File paths are canonicalized and must remain inside the assigned workspace;
   symlinks that escape are rejected.
 - Concurrency is capped at two on the shared host; the UI reports busy if both
@@ -145,6 +157,9 @@ The agent never receives a GitHub token or database URL.
   highlighted, horizontally scrollable, and copyable; tables scroll
   horizontally and fit two-column tables on mobile; inline code and links are
   bidi-isolated.
+- Extracted source references are grouped under a **Sources** heading beneath
+  the answer so evidence supports the explanation without dictating its
+  structure.
 
 ---
 

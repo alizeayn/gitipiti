@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, GitBranch, Loader2, MessageSquare, Ref
 import type { ChatMessage, ChatProject } from "@/lib/chat";
 import type { Locale, Project } from "@/lib/types";
 import { detectLanguage } from "@/lib/language";
+import { extractCitations } from "@/lib/citations";
 import { direction, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { MarkdownMessage } from "@/components/markdown-message";
@@ -234,7 +235,7 @@ export function ChatConversation({
                 id: `assistant-${Date.now()}`,
                 role: "assistant",
                 content: finalText,
-                citations: [],
+                citations: extractCitations(finalText),
                 language: detectLanguage(finalText, locale),
                 model: null,
                 createdAt: new Date().toISOString(),
@@ -273,7 +274,7 @@ export function ChatConversation({
         id: `assistant-stopped-${Date.now()}`,
         role: "assistant",
         content: finalText,
-        citations: [],
+        citations: extractCitations(finalText),
         language: detectLanguage(finalText, locale),
         model: null,
         createdAt: new Date().toISOString(),
@@ -447,10 +448,13 @@ function ChatBubble({ message, locale }: { message: ChatMessage; locale: Locale 
         <MarkdownMessage content={message.content} language={messageLocale} />
       </div>
       {message.citations.length ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {message.citations.slice(0, 10).map((citation) => (
-            <span key={`${citation.path}:${citation.line}`} className="chip mono" dir="ltr">{citation.path}:{citation.line}</span>
-          ))}
+        <div className="mt-2">
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">{t(locale, "chatSources")}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {message.citations.slice(0, 10).map((citation) => (
+              <span key={`${citation.path}:${citation.line}`} className="chip mono" dir="ltr">{citation.path}:{citation.line}</span>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>
