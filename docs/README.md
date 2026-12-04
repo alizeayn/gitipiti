@@ -10,6 +10,7 @@ live outside this directory in `reports/` and are intentionally not published.
 |---|---|
 | [`product/vision-and-roadmap.md`](product/vision-and-roadmap.md) | Current-state product assessment, capability gaps, open-source readiness, and portfolio guidance. |
 | [`product/final-roadmap.md`](product/final-roadmap.md) | Owner-confirmed public/private product direction, data boundaries, BYOK contribution model, and phased roadmap. |
+| [`product/pr-mentor-and-open-source-learning-roadmap.md`](product/pr-mentor-and-open-source-learning-roadmap.md) | PR-analysis evidence assessment, contributor-learning design, and open-source mentorship roadmap. |
 | [`../spec.md`](../spec.md) | Living product and technical specification. |
 | [`../AGENT.md`](../AGENT.md) | Engineering standards, workflow, and non-negotiables. |
 | [`architecture/overview.md`](architecture/overview.md) | System context, components, boundaries, data flows. |

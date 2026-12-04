@@ -138,6 +138,7 @@ See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
 - [Implementation status](docs/architecture/implementation-status.md)
 - [Product assessment](docs/product/vision-and-roadmap.md)
 - [Final proposed product roadmap](docs/product/final-roadmap.md)
+- [PR mentor assessment and roadmap](docs/product/pr-mentor-and-open-source-learning-roadmap.md)
 
 ## Development
 
