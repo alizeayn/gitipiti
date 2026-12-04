@@ -598,7 +598,7 @@ export async function runManualDiscoveryTask(payload: ManualPayload): Promise<vo
 
 export type SummaryRequestResult = {
   status: "cached" | "queued" | "in_progress" | "blocked";
-  reason?: "budget" | "provider";
+  reason?: "budget" | "provider" | "missing_key" | "model";
 };
 
 export type SummaryBatchRequestResult = {
@@ -710,9 +710,15 @@ export async function requestSummaryBatch(options: {
   };
 }
 
-export async function requeueSummary(projectId: string, ownerKey = currentOwnerKey()): Promise<SummaryRequestResult | null> {
+export type SummaryRequestState = {
+  exists: boolean;
+  cached: boolean;
+  activeStatus: "pending" | "running" | "blocked" | null;
+  activeError: string | null;
+};
+
+export async function getSummaryRequestState(projectId: string): Promise<SummaryRequestState> {
   const result = await query<{
-    id: string;
     summary_status: string;
     summary_sections: unknown | null;
     summary_generated_at: Date | string | null;
@@ -721,14 +727,15 @@ export async function requeueSummary(projectId: string, ownerKey = currentOwnerK
     summary_schema_version: string | null;
     pushed_at: Date | string | null;
   }>(
-    "SELECT id, summary_status, summary_sections, summary_generated_at, summary_source_pushed_at, summary_prompt_version, summary_schema_version, pushed_at FROM projects WHERE id = $1",
+    `SELECT summary_status, summary_sections, summary_generated_at, summary_source_pushed_at,
+            summary_prompt_version, summary_schema_version, pushed_at
+     FROM projects WHERE id = $1`,
     [projectId],
   );
   const project = result.rows[0];
-  if (!project) return null;
-
+  if (!project) return { exists: false, cached: false, activeStatus: null, activeError: null };
   const hasSummary = Boolean(project.summary_sections && project.summary_generated_at);
-  if (project.summary_status === "ready" && isSummaryReusable({
+  const cached = project.summary_status === "ready" && isSummaryReusable({
     hasSummary,
     generatedAt: project.summary_generated_at,
     pushedAt: project.pushed_at,
@@ -737,18 +744,29 @@ export async function requeueSummary(projectId: string, ownerKey = currentOwnerK
     schemaVersion: project.summary_schema_version,
     expectedPromptVersion: SUMMARY_PROMPT_VERSION,
     expectedSchemaVersion: SUMMARY_SCHEMA_VERSION,
-  })) return { status: "cached" };
-
-  const active = await query<{ status: string; last_error: string | null }>(
+  });
+  const active = await query<{ status: "pending" | "running" | "blocked"; last_error: string | null }>(
     `SELECT status, last_error FROM processing_tasks
      WHERE project_id = $1 AND task_type = 'summary'
        AND status IN ('pending', 'running', 'blocked')
      ORDER BY created_at DESC LIMIT 1`,
     [projectId],
   );
-  if (active.rows[0]) {
-    if (active.rows[0].status === "blocked") {
-      return { status: "blocked", reason: active.rows[0].last_error?.startsWith("summary_budget:") ? "budget" : "provider" };
+  return {
+    exists: true,
+    cached,
+    activeStatus: active.rows[0]?.status ?? null,
+    activeError: active.rows[0]?.last_error ?? null,
+  };
+}
+
+export async function requeueSummary(projectId: string, ownerKey = currentOwnerKey()): Promise<SummaryRequestResult | null> {
+  const state = await getSummaryRequestState(projectId);
+  if (!state.exists) return null;
+  if (state.cached) return { status: "cached" };
+  if (state.activeStatus) {
+    if (state.activeStatus === "blocked") {
+      return { status: "blocked", reason: state.activeError?.startsWith("summary_budget:") ? "budget" : "provider" };
     }
     return { status: "in_progress" };
   }

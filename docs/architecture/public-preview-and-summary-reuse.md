@@ -19,7 +19,19 @@
 Preview DTOs never include summary text, recommendation history, chat, keys,
 saved/feedback state, or private usage records.
 
-## 2. Pagination
+## 2. Missing-summary interaction
+
+A repository without sections renders an explicit empty state, not a queue or
+preparation skeleton. The header and empty state both expose **Generate
+summary**. Anonymous actions route to `/login?next=/project/:id`; login accepts
+only safe same-origin return paths.
+
+Authenticated requests preflight the project state, API-key presence, provider
+status, supported summary model, and monthly budget before queueing. Structured
+reasons are mapped to a specific Settings explanation; a cached or in-flight
+summary is reported without charging again.
+
+## 3. Pagination
 
 `GET /api/projects` and `GET /api/public/projects` accept:
 
@@ -33,7 +45,7 @@ page returns `total`; later pages return `total: null` to avoid an unnecessary
 full recount. Keyset predicates use the indexes on the same expressions as the
 sort orders.
 
-## 3. Summary policy and budget
+## 4. Summary policy and budget
 
 Owner settings under `summary_policy`:
 
@@ -53,7 +65,7 @@ Owner settings under `summary_policy`:
 This is a single-owner Phase Zero foundation. Real user-scoped policies and keys
 remain required before hosted multi-user release.
 
-## 4. Reuse contract
+## 5. Reuse contract
 
 Summary versions store:
 
@@ -74,7 +86,7 @@ calling a model, the worker checks:
 The active-summary partial unique index prevents duplicate tasks. The version
 cache-key unique index prevents duplicate rows under concurrent generation.
 
-## 5. Existing limitations
+## 6. Existing limitations
 
 - Public visitors see previews, not full public summaries; publication policy is
   deliberately deferred.

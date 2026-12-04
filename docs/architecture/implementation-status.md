@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | v0.7.1 Phase Zero — public previews, paginated discovery, reusable/budgeted summaries; deployed |
+| Status | v0.7.2 Phase Zero — public previews, paginated discovery, reusable/budgeted summaries; deployed |
 | Last updated | 2026-12-03 |
 | Canonical deployment | <https://gitipiti.alizeynali.ir> |
 | Target architecture | [`spec.md`](../../spec.md), [ADRs](decisions/) |
@@ -10,7 +10,7 @@
 
 ---
 
-## 1. Implemented in v0.7.0
+## 1. Implemented in v0.7.2
 
 | Area | Implemented |
 |---|---|
@@ -21,6 +21,8 @@
 | Freshness | GitHub creation/update/push timestamps; Recent/Newest/For you sorting; removed/404 rows handled |
 | Manual intake | Validated GitHub URL through the same worker pipeline |
 | Summary policy | Manual/automatic modes, monthly task limit, explicit batch and single-project requests |
+| Summary UX | Explicit no-summary empty state, header + empty-state Generate action, preflight key/provider/model/budget, Settings guidance |
+| Login return | Safe same-origin `next` path returns anonymous users to the repository after sign-in |
 | Summary reuse | Current-summary check and `summary_versions` lookup by revision/prompt/schema/input hash before any model call |
 | Summary budget | Atomic monthly reservations, task-idempotent usage ledger, token usage join, blocked/resume behavior |
 | Summaries | Three parallel bilingual groups, two workers, partial profiles, schema validation/retry |
@@ -35,7 +37,7 @@
 | Saved/PWA | Owner bookmarks; standalone manifest, service worker, iOS metadata, safe areas |
 | Shared pool | Canonical shared summaries, immutable versions, model/owner attribution, explicit regeneration, no auto regeneration on push |
 | Ops | Dedicated Compose stack, resource limits, loopback web, nginx/TLS, health, structured logs |
-| Tests | 68 unit tests / 18 files, HTTP/chat/discovery smokes, typecheck/build |
+| Tests | 74 unit tests / 20 files, HTTP/chat/discovery smokes, typecheck/build |
 
 ---
 
@@ -63,10 +65,13 @@
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Pass |
-| `pnpm test` | **68 tests / 18 files pass** |
+| `pnpm test` | **74 tests / 20 files pass** |
 | `pnpm build` | Pass (Next.js standalone) |
 | Domain/TLS | `https://gitipiti.alizeynali.ir`; Let's Encrypt certificate valid to 2027-03-03; HTTP redirects to HTTPS |
 | Public previews | Anonymous project page contains no generated summary text; same page authenticated contains it |
+| Missing-summary UX | Header + empty-state Generate summary; no queued/preparing skeleton or hover copy |
+| Summary preflight | Missing key/provider/model return setup guidance; exhausted budget returns `blocked` without queueing |
+| Login return | Auth login with `next=/project/:id` redirects to that project; external/backslash paths are rejected |
 | Pagination | Public cursor walk returned **911 unique projects in 10 requests**, proving the feed is no longer capped at 500 |
 | Cache reuse | Current project regeneration returned `status: cached`; `llm_calls` count stayed **2680 → 2680** |
 | Batch reuse | One current project through `/api/projects/summaries`: requested 1, cached 1, queued 0 |
@@ -81,8 +86,8 @@
 | App-store chat smoke | Workspace ready, streamed answer, 2 tools, first token 9.8 s, total 12.9 s, citations + persistence pass |
 | T3 Code chat | 2 tools, first token 10.1 s, total 12.5 s, cited answer returned; conversation workflow works |
 | Workspace pruning | Worker startup removed 4 stale snapshots; quota cleanup and immediate previous-snapshot removal added |
-| Deployment | v0.7.1 web/worker/agent running; Postgres healthy; disk 6.2 GB free after image/cache prune |
-| Release | v0.7.1 tag `6ca2792`; CI run `47204936649` and Release run `47204950356` succeeded |
+| Deployment | v0.7.2 web/worker/agent running; Postgres healthy; disk checked after image/cache prune |
+| Release | v0.7.1 verified; v0.7.2 patch for missing-summary UX follows |
 
 ---
 

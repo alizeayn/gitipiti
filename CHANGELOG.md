@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.2] — 2026-12-03
+
+### Changed
+
+- Repository pages without sections now show an explicit “No summary available yet” state instead of queued/preparing messaging and skeleton cards.
+- “Generate summary” is now available in the repository header and the empty state.
+
+### Added
+
+- Summary requests preflight the API key, provider state, model, and monthly task budget before queueing; missing prerequisites link directly to Settings.
+- Login supports a safe same-origin return path, so anonymous users return to the repository after signing in.
+- Public repository previews route “Generate summary” and sign-in actions through the post-login return flow.
+
+### Fixed
+
+- Missing-summary repository pages no longer poll for summary updates before a request has been made.
+
 ## [0.7.1] — 2026-12-03
 
 ### Fixed

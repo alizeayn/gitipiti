@@ -6,7 +6,7 @@ import { ArrowRight, GitBranch, Loader2, LockKeyhole } from "lucide-react";
 import type { Locale } from "@/lib/types";
 import { t } from "@/lib/i18n";
 
-export function LoginForm({ locale }: { locale: Locale }) {
+export function LoginForm({ locale, returnTo = "/" }: { locale: Locale; returnTo?: string }) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
         setError(t(locale, "wrongPassword"));
         return;
       }
-      router.replace("/");
+      router.replace(returnTo);
       router.refresh();
     } catch {
       setError(t(locale, "errorGeneric"));

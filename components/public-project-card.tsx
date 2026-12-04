@@ -48,7 +48,7 @@ export function PublicProjectCard({ project, locale }: { project: PublicProjectP
       </div>
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2">
         <span className="text-[10px] text-[var(--muted)]">{t(locale, "publicPreviewOnly")}</span>
-        <Link href="/login" className="text-[11px] font-semibold text-[var(--link)]">{t(locale, "publicSummaryLocked")}</Link>
+        <Link href={`/login?next=${encodeURIComponent(`/project/${project.id}`)}`} className="text-[11px] font-semibold text-[var(--link)]">{t(locale, "publicSummaryLocked")}</Link>
       </div>
     </article>
   );

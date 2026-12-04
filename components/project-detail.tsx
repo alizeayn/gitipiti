@@ -12,6 +12,7 @@ import {
   Loader2,
   MessageSquare,
   RefreshCw,
+  Sparkles,
   Star,
 } from "lucide-react";
 import type { Locale, Project } from "@/lib/types";
@@ -33,12 +34,24 @@ const sectionLabelKeys = {
   contribution: "contribution",
 } as const;
 
+type SetupReason = "missing_key" | "provider" | "model" | "budget";
+
+const setupMessageKeys = {
+  missing_key: "summarySetupMissingKey",
+  provider: "summarySetupProvider",
+  model: "summarySetupModel",
+  budget: "summaryBudgetReached",
+} as const;
+
 export function ProjectDetail({ initialProject, locale }: { initialProject: Project; locale: Locale }) {
   const [project, setProject] = useState(initialProject);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [summaryNotice, setSummaryNotice] = useState<string | null>(null);
+  const [setupReason, setSetupReason] = useState<SetupReason | null>(null);
 
-  const waiting = ["pending", "queued", "processing", "partial"].includes(project.summaryStatus);
+  const hasSummary = Boolean(project.summarySections);
+  const waiting = ["queued", "processing", "partial"].includes(project.summaryStatus);
   const score = project.recommendationScore > 0 ? Math.round(project.recommendationScore) : null;
   const reasons = project.recommendationReason?.reasons ?? [];
 
@@ -61,20 +74,44 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
     };
   }, [project.id, waiting]);
 
-  async function retry() {
+  async function reloadProject() {
+    const response = await fetch(`/api/projects/${project.id}`, { cache: "no-store" });
+    if (!response.ok) return;
+    const data = (await response.json()) as { project: Project };
+    setProject(data.project);
+  }
+
+  async function requestSummary() {
     setRetrying(true);
     setRetryError(null);
+    setSummaryNotice(null);
+    setSetupReason(null);
     try {
       const response = await fetch(`/api/projects/${project.id}/regenerate`, { method: "POST" });
-      if (!response.ok) throw new Error("summary request failed");
-      const result = await response.json() as { status?: "cached" | "queued" | "in_progress" | "blocked"; reason?: "budget" | "provider" };
+      const result = (await response.json().catch(() => ({}))) as {
+        status?: "cached" | "queued" | "in_progress" | "blocked";
+        reason?: SetupReason | "in_progress";
+        error?: { reason?: SetupReason; message?: string };
+      };
+      if (!response.ok) {
+        const reason = result.error?.reason;
+        if (reason) {
+          setSetupReason(reason);
+        } else {
+          setRetryError(result.error?.message ?? t(locale, "errorGeneric"));
+        }
+        return;
+      }
       if (result.status === "cached") {
-        setRetryError(t(locale, "summaryCurrent"));
+        await reloadProject();
+        setSummaryNotice(t(locale, "summaryCurrent"));
       } else if (result.status === "blocked") {
-        setRetryError(t(locale, result.reason === "budget" ? "summaryBudgetReached" : "settingsProviderBlocked"));
-      } else {
+        setSetupReason(result.reason === "budget" ? "budget" : "provider");
+      } else if (result.status === "queued") {
         setProject((current) => ({ ...current, summaryStatus: "queued", summaryError: null }));
-        if (result.status === "in_progress") setRetryError(t(locale, "summaryInProgress"));
+        setSummaryNotice(t(locale, "summaryRequested"));
+      } else if (result.status === "in_progress") {
+        setSummaryNotice(t(locale, "summaryInProgress"));
       }
     } catch {
       setRetryError(t(locale, "errorGeneric"));
@@ -96,9 +133,9 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
             {project.isManual ? <span className="chip chip-accent">{t(locale, "manualProject")}</span> : <span className="chip chip-accent">{project.sources.includes("trending") ? t(locale, "trendingSource") : project.sources.includes("explore") ? t(locale, "exploreSource") : t(locale, "searchSource")}</span>}
             {project.trendRank ? <span className="chip mono">#{project.trendRank}</span> : null}
             {score !== null ? <span className="match-pill">{formatNumber(score, locale)}% {t(locale, "match")}</span> : null}
-            {project.summaryOutdated ? <span className="chip">{t(locale, "summaryOutdated")}</span> : null}
+            {project.summaryOutdated && hasSummary ? <span className="chip">{t(locale, "summaryOutdated")}</span> : null}
             {project.summaryModel && project.summarySections ? <span className="chip mono" title={t(locale, "generatedBy")}>{project.summaryModel}</span> : null}
-            <StatusBadge status={project.summaryStatus} locale={locale} />
+            {hasSummary ? <StatusBadge status={project.summaryStatus} locale={locale} /> : null}
           </div>
           <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight md:text-3xl">
             <bdi dir="ltr">{project.owner}/{project.name}</bdi>
@@ -109,13 +146,19 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
             <span className="inline-flex items-center gap-1"><GitFork size={14} />{formatNumber(project.forks, locale)} {t(locale, "forks")}</span>
             {project.starsGained ? <span className="chip chip-accent">+{formatNumber(project.starsGained, locale)} {t(locale, "starsToday")}</span> : null}
             {project.language ? <span className="chip">{project.language}</span> : null}
-            <span className="inline-flex items-center gap-1"><CalendarDays size={14} />{formatDate(project.summaryGeneratedAt, locale)}</span>
+            {project.summaryGeneratedAt ? <span className="inline-flex items-center gap-1"><CalendarDays size={14} />{formatDate(project.summaryGeneratedAt, locale)}</span> : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SaveButton projectId={project.id} initial={project.saved} locale={locale} labeled />
           <FeedbackButtons projectId={project.id} initial={project.feedback} locale={locale} />
-          <Link href={`/chat/${project.id}`} className={buttonClass({ variant: "primary", size: "sm" })}>
+          {!hasSummary ? (
+            <Button variant="primary" size="sm" onClick={requestSummary} disabled={retrying}>
+              {retrying ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              {t(locale, "generateSummary")}
+            </Button>
+          ) : null}
+          <Link href={`/chat/${project.id}`} className={buttonClass({ variant: hasSummary ? "primary" : "secondary", size: "sm" })}>
             <MessageSquare size={14} />
             {t(locale, "chatTitle")}
           </Link>
@@ -133,7 +176,7 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
         </div>
       ) : null}
 
-      {project.summaryStatus === "blocked" ? (
+      {hasSummary && project.summaryStatus === "blocked" ? (
         <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--warning)_28%,var(--border))] bg-[var(--warning-soft)] p-4 text-sm text-[var(--warning)] sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2">
             <AlertTriangle size={17} className="mt-0.5 shrink-0" />
@@ -146,7 +189,7 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
         </div>
       ) : null}
 
-      {project.summaryStatus === "failed" ? (
+      {hasSummary && project.summaryStatus === "failed" ? (
         <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)] sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2">
             <AlertTriangle size={17} className="mt-0.5 shrink-0" />
@@ -155,17 +198,18 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
               <p className="mt-0.5 text-xs opacity-90">{project.summaryError || t(locale, "errorGeneric")}</p>
             </div>
           </div>
-          <Button size="sm" onClick={retry} disabled={retrying}>
+          <Button size="sm" onClick={requestSummary} disabled={retrying}>
             {retrying ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
             {t(locale, "tryAgain")}
           </Button>
         </div>
       ) : null}
+      {summaryNotice ? <div className="notice notice-success mt-4" role="status">{summaryNotice}</div> : null}
       {retryError ? <p className="mt-2 text-xs text-[var(--danger)]">{retryError}</p> : null}
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div>
-          {project.summarySections ? (
+          {hasSummary ? (
             <div className="summary-grid">
               {sectionKeys.map((key) => {
                 const value = project.summarySections?.[key];
@@ -191,27 +235,22 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
               })}
             </div>
           ) : (
-            <>
-              <SummarySkeleton locale={locale} />
-              {project.summaryStatus === "pending" ? (
-                <div className="mt-3 flex justify-end">
-                  <Button size="sm" onClick={retry} disabled={retrying}>
-                    {retrying ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                    {t(locale, "generateSummary")}
-                  </Button>
-                </div>
-              ) : null}
-            </>
+            <SummaryEmptyState
+              locale={locale}
+              setupReason={setupReason}
+              requesting={retrying}
+              onGenerate={requestSummary}
+            />
           )}
 
-          {project.summarySections ? (
+          {hasSummary ? (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
               <span>
                 {t(locale, "generatedBy")} <span className="mono">{project.summaryModel ?? "—"}</span>
                 {project.summaryGeneratedAt ? ` · ${formatDate(project.summaryGeneratedAt, locale)}` : ""}
               </span>
               {project.summaryOutdated ? (
-                <Button variant="ghost" size="sm" onClick={retry} disabled={retrying}>
+                <Button variant="ghost" size="sm" onClick={requestSummary} disabled={retrying}>
                   {retrying ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
                   {t(locale, "updateSummary")}
                 </Button>
@@ -277,26 +316,38 @@ export function ProjectDetail({ initialProject, locale }: { initialProject: Proj
   );
 }
 
-function SummarySkeleton({ locale }: { locale: Locale }) {
+function SummaryEmptyState({
+  locale,
+  setupReason,
+  requesting,
+  onGenerate,
+}: {
+  locale: Locale;
+  setupReason: SetupReason | null;
+  requesting: boolean;
+  onGenerate: () => void;
+}) {
   return (
-    <div>
-      <div className="surface flex items-center gap-3 p-4 text-sm text-[var(--muted)]">
-        <Loader2 size={17} className="animate-spin text-[var(--accent)]" />
-        <span>{t(locale, "summaryNotReady")}</span>
+    <section className="surface p-5 md:p-6">
+      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+        <Sparkles size={18} />
+      </span>
+      <h2 className="mt-3 text-base font-semibold">{t(locale, "summaryEmptyTitle")}</h2>
+      <p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--muted)]">{t(locale, "summaryEmptyBody")}</p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button variant="primary" size="sm" onClick={onGenerate} disabled={requesting}>
+          {requesting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+          {t(locale, "generateSummary")}
+        </Button>
+        <Link href="/settings" className={buttonClass({ variant: "ghost", size: "sm" })}>{t(locale, "settings")}</Link>
       </div>
-      <div className="summary-grid mt-4">
-        {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="card p-4">
-            <div className="skeleton h-4 w-24" />
-            <div className="mt-3 space-y-2">
-              <div className="skeleton h-3 w-full" />
-              <div className="skeleton h-3 w-11/12" />
-              <div className="skeleton h-3 w-4/5" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+      {setupReason ? (
+        <div className="mt-4 flex flex-col gap-2 rounded-xl border border-[color-mix(in_srgb,var(--warning)_28%,var(--border))] bg-[var(--warning-soft)] p-3 text-xs text-[var(--warning)] sm:flex-row sm:items-center sm:justify-between">
+          <p className="leading-5">{t(locale, setupMessageKeys[setupReason])}</p>
+          <Link href="/settings" className={buttonClass({ size: "sm" })}>{t(locale, "openSettings")}</Link>
+        </div>
+      ) : null}
+    </section>
   );
 }
 

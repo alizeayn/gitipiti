@@ -55,7 +55,7 @@ export function SiteHeader({ locale, authed }: { locale: Locale; authed: boolean
         ) : null}
 
         <div className="ms-auto flex items-center gap-0.5">
-          {!authed ? <Link href="/login" className={buttonClass({ variant: "ghost", size: "sm" })}>{t(locale, "login")}</Link> : null}
+          {!authed ? <Link href={`/login?next=${encodeURIComponent(pathname && pathname !== "/login" ? pathname : "/")}`} className={buttonClass({ variant: "ghost", size: "sm" })}>{t(locale, "login")}</Link> : null}
           <LocaleToggle locale={locale} />
           <ThemeToggle label={t(locale, "themeToggle")} />
           {authed ? <LogoutButton label={t(locale, "logout")} /> : null}

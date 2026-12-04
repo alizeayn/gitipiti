@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Current v0.7.1 deployment notes plus proposed production target; verify before use |
-| Stage | v0.7.1 Phase Zero baseline |
+| Status | Current v0.7.2 deployment notes plus proposed production target; verify before use |
+| Stage | v0.7.2 Phase Zero baseline |
 | Targets | Local development, shared test server, future production |
 | Related | [`spec.md`](../../spec.md) §18; [architecture overview](../architecture/overview.md); ADR-0006 |
 
@@ -47,7 +47,7 @@ Implications:
 
 ---
 
-## 2.1 Current v0.7.1 deployment
+## 2.1 Current v0.7.2 deployment
 
 The demo is deployed to the shared test server as a dedicated Compose project at
 <https://gitipiti.alizeynali.ir>. nginx terminates TLS with a Let's Encrypt
@@ -71,7 +71,7 @@ temporary exception to the "build in CI" rule; move to GHCR before the next
 release and prune the build cache. The app binds `127.0.0.1:3100`; nginx owns
 80/443 and terminates TLS.
 
-The v0.7.1 deployment includes public repository previews, cursor-paginated discovery, manual/automatic summary policies with monthly budgets, reusable summary versions, cached/pruned source snapshots, parallel partial summaries, separate activity/workspace/summary lanes, an agent runtime cache, owner-scoped Saved/preferences, and explicit summary regeneration. It also includes a GitHub core-limit guard: metadata backfill and discovery fail/pause explicitly rather than issuing a request storm. The startup schema applies additive SQL changes for the current demo; it is not a versioned migration system. The first-class `/chat` routes synchronize bounded issue/PR records into PostgreSQL through the activity lane. The isolated `agent`
+The v0.7.2 deployment includes public repository previews, cursor-paginated discovery, manual/automatic summary policies with monthly budgets, reusable summary versions, cached/pruned source snapshots, parallel partial summaries, separate activity/workspace/summary lanes, an agent runtime cache, owner-scoped Saved/preferences, and explicit summary regeneration. It also includes a GitHub core-limit guard: metadata backfill and discovery fail/pause explicitly rather than issuing a request storm. The startup schema applies additive SQL changes for the current demo; it is not a versioned migration system. The first-class `/chat` routes synchronize bounded issue/PR records into PostgreSQL through the activity lane. The isolated `agent`
 service and one-shot `runtime-init` service (which fixes ownership of the
 workspace/session/agent volumes) remain. The agent has no database/GitHub/host
 credentials; the worker prepares read-only repository snapshots into the shared

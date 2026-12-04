@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, ExternalLink, GitFork, Star } from "lucide-react";
+import { ArrowLeft, CalendarDays, ExternalLink, GitFork, Sparkles, Star } from "lucide-react";
 import type { Locale } from "@/lib/types";
 import type { PublicProjectPreview } from "@/lib/projects";
 import { formatDate, formatNumber } from "@/lib/utils";
@@ -7,6 +7,8 @@ import { t } from "@/lib/i18n";
 import { buttonClass } from "@/components/ui/button";
 
 export function PublicProjectPreviewDetail({ project, locale }: { project: PublicProjectPreview; locale: Locale }) {
+  const returnTo = `/project/${project.id}`;
+  const loginHref = `/login?next=${encodeURIComponent(returnTo)}`;
   return (
     <div className="container-page py-6 md:py-9">
       <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]">
@@ -37,6 +39,9 @@ export function PublicProjectPreviewDetail({ project, locale }: { project: Publi
         <a href={project.htmlUrl} target="_blank" rel="noreferrer" className={buttonClass({ size: "sm" })}>
           <ExternalLink size={14} />{t(locale, "openGitHub")}
         </a>
+        <Link href={loginHref} className={buttonClass({ variant: "primary", size: "sm" })}>
+          <Sparkles size={14} />{t(locale, "generateSummary")}
+        </Link>
       </header>
 
       {project.topics.length ? (
@@ -50,7 +55,7 @@ export function PublicProjectPreviewDetail({ project, locale }: { project: Publi
         <h2 className="mt-3 text-base font-semibold">{t(locale, "publicSummaryLocked")}</h2>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--muted)]">{t(locale, "publicSummaryLockedHint")}</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link href="/login" className={buttonClass({ variant: "primary", size: "sm" })}>{t(locale, "signInToContinue")}</Link>
+          <Link href={loginHref} className={buttonClass({ variant: "primary", size: "sm" })}>{t(locale, "summarySignInCta")}</Link>
         </div>
       </section>
     </div>
