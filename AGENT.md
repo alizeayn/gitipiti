@@ -21,7 +21,7 @@ rules.
   still binds only to its loopback port.
 - Implemented in the current demo: Next.js dashboard, anonymous repository previews, single-owner auth, asynchronous Trending + Explore + topic/search discovery with metadata refresh and recent/new sorting, manual intake, saved repositories/feedback, cursor-paginated feeds, manual/automatic summary modes with monthly budgets, reusable summary cache checks before LLM calls, shared summary versions, bilingual summaries, explainable ranking, encrypted LLM settings, durable worker lanes, cached/pruned snapshots, bounded issue/PR sync, isolated read-only Pi Agent chat, responsive EN/FA UI, and a PWA shell.
 - Not yet implemented: real multi-user accounts and user-scoped chat, per-user BYOK, multi-contributor shared-summary accounting, public publication/moderation of summaries, scheduled discovery, historical star-velocity snapshots, versioned database migrations, complete activity history, private code-upload review, contribution tracking, and formal E2E/accessibility/agent eval suites.
-- The GitHub repository is <https://github.com/alizeayn/gitipiti>.
+- The GitHub repository is <https://github.com/alizsudo/gitipiti>.
 - `reports/` and the original requirements brief are intentionally excluded
   from Git. Official documentation under `docs/` is committed.
 - The test server is shared with other applications. Isolation and resource

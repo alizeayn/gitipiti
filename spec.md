@@ -7,7 +7,7 @@
 | Last updated | 2026-12-03 |
 | Owner | Project owner |
 | Working name | Gitipiti (branding not final) |
-| Repository | <https://github.com/alizeayn/gitipiti> |
+| Repository | <https://github.com/alizsudo/gitipiti> |
 | Document type | Living specification; updated at every stage |
 | Related documents | [`AGENT.md`](AGENT.md), [`docs/product/final-roadmap.md`](docs/product/final-roadmap.md), [`docs/product/vision-and-roadmap.md`](docs/product/vision-and-roadmap.md), [`docs/architecture/implementation-status.md`](docs/architecture/implementation-status.md), [`docs/architecture/overview.md`](docs/architecture/overview.md), [`docs/architecture/decisions/`](docs/architecture/decisions/), [`docs/database/schema-draft.md`](docs/database/schema-draft.md), [`docs/i18n/rtl-guidelines.md`](docs/i18n/rtl-guidelines.md), [`docs/operations/deployment.md`](docs/operations/deployment.md) |
 
@@ -2767,7 +2767,7 @@ work can proceed if no preference is expressed.
    *Default: decide before public release; MIT is simplest for a personal
    open-source tool, Apache-2.0 adds a patent grant.*
 3. **Public repository and GitHub access.** The repository is
-   `https://github.com/alizeayn/gitipiti.git`. A GitHub token for data sync is
+   `https://github.com/alizsudo/gitipiti.git`. A GitHub token for data sync is
    still needed; it must be a fine-grained read-only token and must never be
    committed. *Default: add it via `.env`/GitHub secrets before Stage 2.*
 4. **Test server and domain.** The server credentials are present in `.env`; the

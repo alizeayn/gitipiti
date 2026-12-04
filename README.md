@@ -119,7 +119,7 @@ under `docs/` is maintained and published with the project.
 
 ## Repository
 
-<https://github.com/alizeayn/gitipiti>
+<https://github.com/alizsudo/gitipiti>
 
 See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
 
